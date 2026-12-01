@@ -1,427 +1,514 @@
-import { ArrowDownUp, Download, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { MASCOT_LAPTOP_SRC } from '../data/initialData';
-import { AppState, Transaction } from '../types/finance';
 import {
-  exportTransactionsToCSV,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Download,
+  Filter,
+  Search,
+  Share2,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { CategoryItem, TransactionItem, TransactionType, WorkspaceData } from '../types/tracker';
+import {
   formatDateGroupLabel,
-  formatIDR,
-  getMonthLabel,
-} from '../utils/formatters';
+  formatRupiah,
+  getMonthYearLabel,
+  getTodayYMD,
+  shiftMonth,
+  toMonthKey,
+} from '../utils/format';
+import { CategoryIcon } from './CategoryIcon';
+import { TxModalInitial } from './TransactionModal';
+
+type TimeFilterTab = 'hari' | 'minggu' | 'bulan' | 'tahun' | 'semua';
 
 interface TransactionsViewProps {
-  state: AppState;
-  onEditTx: (tx: Transaction) => void;
-  onDeleteTx: (id: string) => void;
-  onAddNewTx: () => void;
+  workspace: WorkspaceData;
+  categories: CategoryItem[];
+  onOpenNewTx: (initial?: TxModalInitial) => void;
+  onEditTx: (tx: TransactionItem) => void;
+  onExportCsv: () => void;
 }
 
 export function TransactionsView({
-  state,
+  workspace,
+  categories,
+  onOpenNewTx,
   onEditTx,
-  onDeleteTx,
-  onAddNewTx,
+  onExportCsv,
 }: TransactionsViewProps) {
-  const lang = state.settings.language;
-  const [selectedWalletId, setSelectedWalletId] = useState<string>('all');
+  const now = new Date();
+  const [timeTab, setTimeTab] = useState<TimeFilterTab>('bulan');
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth());
+  const [heatmapOpen, setHeatmapOpen] = useState(true);
+  const [selectedDayYMD, setSelectedDayYMD] = useState<string | null>(null);
+
   const [searchQuery, setSearchQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'income' | 'expense'>('all');
-  const [scopeFilter, setScopeFilter] = useState<'all' | 'personal' | 'business'>('all');
-  const [monthFilter, setMonthFilter] = useState<string>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
-  const availableMonths = useMemo(() => {
-    const months = new Set<string>();
-    state.transactions.forEach((tx) => {
-      if (tx.date.length >= 7) months.add(tx.date.slice(0, 7));
+  const monthKey = toMonthKey(year, month);
+
+  // Daily expense map for selected month (Spending Heatmap)
+  const { dailyExpenseMap, maxDailyExpense, daysInMonth, firstWeekdayOffset } = useMemo(() => {
+    const map = new Map<string, number>();
+    let maxVal = 0;
+
+    workspace.transactions.forEach((t) => {
+      if (t.type === 'expense' && t.date.startsWith(monthKey)) {
+        const next = (map.get(t.date) || 0) + t.amount;
+        map.set(t.date, next);
+        if (next > maxVal) maxVal = next;
+      }
     });
-    return Array.from(months).sort((a, b) => b.localeCompare(a));
-  }, [state.transactions]);
 
+    const totalDays = new Date(year, month + 1, 0).getDate();
+    // Monday-first weekday index (0..6)
+    const rawDay = new Date(year, month, 1).getDay();
+    const offset = rawDay === 0 ? 6 : rawDay - 1;
+
+    return {
+      dailyExpenseMap: map,
+      maxDailyExpense: maxVal,
+      daysInMonth: totalDays,
+      firstWeekdayOffset: offset,
+    };
+  }, [month, monthKey, workspace.transactions, year]);
+
+  // Filtered transactions
   const filteredTransactions = useMemo(() => {
+    const todayYMD = getTodayYMD();
+    const todayDate = new Date();
+    const weekAgo = new Date(todayDate);
+    weekAgo.setDate(todayDate.getDate() - 6);
+    const weekAgoYMD = `${weekAgo.getFullYear()}-${String(weekAgo.getMonth() + 1).padStart(2, '0')}-${String(weekAgo.getDate()).padStart(2, '0')}`;
+
     const q = searchQuery.trim().toLowerCase();
-    return state.transactions
-      .filter((tx) => {
-        if (selectedWalletId !== 'all' && tx.walletId !== selectedWalletId && tx.toWalletId !== selectedWalletId) {
-          return false;
-        }
-        if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
-        if (scopeFilter !== 'all' && tx.scope !== scopeFilter) return false;
-        if (monthFilter !== 'all' && !tx.date.startsWith(monthFilter)) return false;
-        if (categoryFilter !== 'all' && tx.categoryId !== categoryFilter) return false;
-        if (q) {
-          const cat = state.categories.find((c) => c.id === tx.categoryId);
-          const wallet = state.wallets.find((w) => w.id === tx.walletId);
-          const haystack = `${tx.title} ${tx.notes || ''} ${cat?.name || ''} ${wallet?.name || ''}`.toLowerCase();
-          if (!haystack.includes(q)) return false;
-        }
+
+    return workspace.transactions
+      .filter((t) => {
+        if (selectedDayYMD) return t.date === selectedDayYMD;
+        if (timeTab === 'hari') return t.date === todayYMD;
+        if (timeTab === 'minggu') return t.date >= weekAgoYMD && t.date <= todayYMD;
+        if (timeTab === 'bulan') return t.date.startsWith(monthKey);
+        if (timeTab === 'tahun') return t.date.startsWith(`${year}-`);
         return true;
       })
-      .sort((a, b) => {
-        const keyA = `${a.date}T${a.time}`;
-        const keyB = `${b.date}T${b.time}`;
-        return sortOrder === 'newest' ? keyB.localeCompare(keyA) : keyA.localeCompare(keyB);
-      });
+      .filter((t) => (typeFilter === 'all' ? true : t.type === typeFilter))
+      .filter((t) => (categoryFilter === 'all' ? true : t.categoryId === categoryFilter))
+      .filter((t) => {
+        if (!q) return true;
+        return (
+          t.title.toLowerCase().includes(q) ||
+          (t.notes || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => (a.date === b.date ? b.time.localeCompare(a.time) : b.date.localeCompare(a.date)));
   }, [
     categoryFilter,
-    monthFilter,
-    scopeFilter,
+    monthKey,
     searchQuery,
-    selectedWalletId,
-    sortOrder,
-    state.categories,
-    state.transactions,
-    state.wallets,
+    selectedDayYMD,
+    timeTab,
     typeFilter,
+    workspace.transactions,
+    year,
   ]);
 
-  const groupedByDate = useMemo(() => {
-    const groups: { date: string; items: Transaction[]; dailyExpense: number }[] = [];
-    const map = new Map<string, { date: string; items: Transaction[]; dailyExpense: number }>();
+  // Grouped by date
+  const groupedTransactions = useMemo(() => {
+    const groups: { date: string; items: TransactionItem[]; net: number }[] = [];
+    const byDate = new Map<string, TransactionItem[]>();
 
-    filteredTransactions.forEach((tx) => {
-      let grp = map.get(tx.date);
-      if (!grp) {
-        grp = { date: tx.date, items: [], dailyExpense: 0 };
-        map.set(tx.date, grp);
-        groups.push(grp);
-      }
-      grp.items.push(tx);
-      if (tx.type === 'expense') {
-        grp.dailyExpense += tx.amount;
-      }
+    filteredTransactions.forEach((t) => {
+      const arr = byDate.get(t.date) || [];
+      arr.push(t);
+      byDate.set(t.date, arr);
     });
+
+    byDate.forEach((items, date) => {
+      const net = items.reduce((s, t) => {
+        if (t.type === 'income') return s + t.amount;
+        if (t.type === 'expense') return s - t.amount;
+        return s;
+      }, 0);
+      groups.push({ date, items, net });
+    });
+
     return groups;
   }, [filteredTransactions]);
 
-  const categoryMap = new Map(state.categories.map((c) => [c.id, c]));
-  const walletMap = new Map(state.wallets.map((w) => [w.id, w]));
+  const handleShareSummary = () => {
+    const inc = filteredTransactions
+      .filter((t) => t.type === 'income')
+      .reduce((s, t) => s + t.amount, 0);
+    const exp = filteredTransactions
+      .filter((t) => t.type === 'expense')
+      .reduce((s, t) => s + t.amount, 0);
+    const summary = `Ringkasan ${workspace.name} (${getMonthYearLabel(year, month)}):\nPemasukan: ${formatRupiah(inc)}\nPengeluaran: ${formatRupiah(exp)}\nSelisih: ${formatRupiah(inc - exp, true)}`;
+    navigator.clipboard?.writeText(summary);
+    setCopiedSummary(true);
+    setTimeout(() => setCopiedSummary(false), 2000);
+  };
 
   return (
-    <div className="space-y-5 pb-28">
-      {/* Pastel Blue Header with Capybara Mascot */}
-      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-sky-100 via-blue-100 to-indigo-100 p-5 sm:p-6 border border-sky-200/70 shadow-sm">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0 flex-1 pr-2">
-            <h1 className="font-display text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-              {lang === 'id' ? 'Riwayat Transaksi 📒' : 'Transaction History 📒'}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              {lang === 'id'
-                ? 'Pantau semua pemasukan, pengeluaran & omzet bisnis'
-                : 'Track all personal & business cashflow entries'}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => exportTransactionsToCSV(state, filteredTransactions)}
-              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full bg-white text-sky-700 px-3.5 py-2 text-xs font-bold shadow-sm hover:bg-sky-50 transition-colors whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
-            </button>
-            <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl overflow-hidden border-2 border-white shadow-md bg-[#FFFDF9] shrink-0">
-              <img
-                src={MASCOT_LAPTOP_SRC}
-                alt="Maskot kapibara Mucuw sedang mengetik laptop"
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Quick Wallet Pills */}
-        <div className="mt-4 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-          <button
-            type="button"
-            onClick={() => setSelectedWalletId('all')}
-            className={`min-h-[38px] rounded-full px-4 py-1.5 text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
-              selectedWalletId === 'all'
-                ? 'bg-sky-600 text-white shadow-sm'
-                : 'bg-white/80 text-slate-700 hover:bg-white'
-            }`}
-          >
-            {lang === 'id' ? 'Semua Dompet' : 'All Wallets'}
-          </button>
-          {state.wallets.map((w) => (
-            <button
-              key={w.id}
-              type="button"
-              onClick={() => setSelectedWalletId(w.id)}
-              className={`min-h-[38px] rounded-full px-4 py-1.5 text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
-                selectedWalletId === w.id
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'bg-white/80 text-slate-700 hover:bg-white'
-              }`}
-            >
-              {w.emoji} {w.name}
-            </button>
-          ))}
-        </div>
-
-        {/* Search Bar */}
-        <div className="mt-3 relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              lang === 'id'
-                ? 'Cari transaksi, merchant, atau catatan...'
-                : 'Search transactions, merchants, or notes...'
-            }
-            className="w-full h-11 rounded-2xl bg-white/95 pl-10 pr-4 text-sm text-slate-800 placeholder:text-slate-400 border border-sky-200/80 focus:outline-none focus:ring-2 focus:ring-sky-400"
-          />
-        </div>
-      </header>
-
-      {/* Filter Panel */}
-      <section className="mucuw-card rounded-3xl p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Type Tabs */}
-          <div className="inline-flex items-center gap-1 rounded-full bg-slate-100 p-1">
-            {(
-              [
-                { id: 'all', label: lang === 'id' ? 'Semua' : 'All' },
-                { id: 'income', label: lang === 'id' ? '↗ Pemasukan' : '↗ Income' },
-                { id: 'expense', label: lang === 'id' ? '↘ Pengeluaran' : '↘ Expense' },
-              ] as const
-            ).map((tab) => (
+    <div className="space-y-4 pb-4">
+      {/* Tab Filter Waktu & Pemilih Bulan */}
+      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-xs space-y-3">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          {(
+            [
+              { id: 'hari', label: 'Hari Ini' },
+              { id: 'minggu', label: 'Minggu' },
+              { id: 'bulan', label: 'Bulan' },
+              { id: 'tahun', label: 'Tahun' },
+              { id: 'semua', label: 'Semua' },
+            ] as { id: TimeFilterTab; label: string }[]
+          ).map((tab) => {
+            const active = timeTab === tab.id && !selectedDayYMD;
+            return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setTypeFilter(tab.id)}
-                className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
-                  typeFilter === tab.id
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                onClick={() => {
+                  setTimeTab(tab.id);
+                  setSelectedDayYMD(null);
+                }}
+                className={`flex-1 min-w-[68px] min-h-[38px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                  active
+                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {tab.label}
               </button>
-            ))}
-          </div>
-
-          {/* Scope Tabs */}
-          <div className="inline-flex items-center gap-1 rounded-full bg-purple-50 p-1">
-            {(
-              [
-                { id: 'all', label: lang === 'id' ? 'Pribadi + Bisnis' : 'All Modes' },
-                { id: 'personal', label: lang === 'id' ? 'Pribadi' : 'Personal' },
-                { id: 'business', label: lang === 'id' ? '🏪 Bisnis' : '🏪 Business' },
-              ] as const
-            ).map((sc) => (
-              <button
-                key={sc.id}
-                type="button"
-                onClick={() => setScopeFilter(sc.id)}
-                className={`min-h-[34px] rounded-full px-3 py-1 text-xs font-bold transition-all whitespace-nowrap ${
-                  scopeFilter === sc.id
-                    ? 'bg-purple-600 text-white shadow-sm'
-                    : 'text-purple-700 hover:bg-purple-100/70'
-                }`}
-              >
-                {sc.label}
-              </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          {/* Time Filter */}
-          <select
-            aria-label="Filter Waktu"
-            value={monthFilter}
-            onChange={(e) => setMonthFilter(e.target.value)}
-            className="h-10 rounded-2xl bg-slate-50 border border-slate-200 px-3 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-300"
-          >
-            <option value="all">{lang === 'id' ? '📅 Semua Bulan' : '📅 All Months'}</option>
-            {availableMonths.map((ym) => (
-              <option key={ym} value={ym}>
-                {getMonthLabel(ym, lang)}
-              </option>
-            ))}
-          </select>
-
-          {/* Category Filter */}
-          <select
-            aria-label="Filter Kategori"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="h-10 rounded-2xl bg-slate-50 border border-slate-200 px-3 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-300"
-          >
-            <option value="all">{lang === 'id' ? '🏷️ Semua Kategori' : '🏷️ All Categories'}</option>
-            {state.categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.emoji} {lang === 'id' ? cat.name : cat.nameEn}
-              </option>
-            ))}
-          </select>
-
-          {/* Sort Button */}
-          <button
-            type="button"
-            onClick={() => setSortOrder((prev) => (prev === 'newest' ? 'oldest' : 'newest'))}
-            className="h-10 inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-50 border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            <ArrowDownUp className="w-3.5 h-3.5 text-purple-500" />
-            <span>
-              {sortOrder === 'newest'
-                ? lang === 'id'
-                  ? 'Urut: Terbaru'
-                  : 'Sort: Newest'
-                : lang === 'id'
-                  ? 'Urut: Terlama'
-                  : 'Sort: Oldest'}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1 rounded-xl bg-slate-50 dark:bg-slate-800 px-1.5 py-1 border border-slate-200/70 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => {
+                const prev = shiftMonth(year, month, -1);
+                setYear(prev.year);
+                setMonth(prev.month);
+                setSelectedDayYMD(null);
+              }}
+              aria-label="Bulan sebelumnya"
+              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="px-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+              {getMonthYearLabel(year, month)}
             </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = shiftMonth(year, month, 1);
+                setYear(next.year);
+                setMonth(next.month);
+                setSelectedDayYMD(null);
+              }}
+              aria-label="Bulan berikutnya"
+              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {selectedDayYMD && (
+            <button
+              type="button"
+              onClick={() => setSelectedDayYMD(null)}
+              className="px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold"
+            >
+              Filter tanggal: {selectedDayYMD} (Hapus)
+            </button>
+          )}
         </div>
       </section>
 
-      {/* Date-Grouped Transaction List */}
-      {groupedByDate.length === 0 ? (
-        <div className="mucuw-card rounded-3xl p-10 text-center space-y-3">
-          <p className="text-3xl">🧁</p>
-          <h2 className="font-display text-base font-extrabold text-slate-900">
-            {state.transactions.length === 0
-              ? lang === 'id'
-                ? 'Belum ada catatan transaksi. Yuk mulai catat keuanganmu!'
-                : 'No transactions yet. Start logging your finances!'
-              : lang === 'id'
-                ? 'Tidak ada transaksi yang cocok'
-                : 'No matching transactions'}
-          </h2>
-          <p className="text-xs text-slate-500 max-w-xs mx-auto">
-            {state.transactions.length === 0
-              ? lang === 'id'
-                ? 'Semua pemasukan, pengeluaran, maupun omzet usahamu akan tercatat rapi per tanggal di sini.'
-                : 'All your income, expenses, and business sales will appear neatly grouped here.'
-              : lang === 'id'
-                ? 'Coba ubah filter dompet atau kata kunci pencarianmu.'
-                : 'Try clearing some filters or search keywords.'}
-          </p>
+      {/* Spending Heatmap Accordion */}
+      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setHeatmapOpen((v) => !v)}
+          className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors"
+        >
+          <div>
+            <h2 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+              Spending Heatmap · {getMonthYearLabel(year, month)}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Intensitas pengeluaran harian (ketuk tanggal untuk menyaring)
+            </p>
+          </div>
+          {heatmapOpen ? (
+            <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+          )}
+        </button>
+
+        {heatmapOpen && (
+          <div className="px-4 pb-4 pt-1 space-y-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold text-slate-400">
+              <span>Sen</span>
+              <span>Sel</span>
+              <span>Rab</span>
+              <span>Kam</span>
+              <span>Jum</span>
+              <span>Sab</span>
+              <span>Min</span>
+            </div>
+            <div className="grid grid-cols-7 gap-1.5">
+              {Array.from({ length: firstWeekdayOffset }).map((_, idx) => (
+                <div key={`empty-${idx}`} className="h-9" />
+              ))}
+              {Array.from({ length: daysInMonth }).map((_, idx) => {
+                const day = idx + 1;
+                const ymd = `${monthKey}-${String(day).padStart(2, '0')}`;
+                const spent = dailyExpenseMap.get(ymd) || 0;
+                const ratio = maxDailyExpense > 0 ? spent / maxDailyExpense : 0;
+                const isSelected = selectedDayYMD === ymd;
+
+                let cellStyle =
+                  'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
+                if (spent > 0) {
+                  if (ratio >= 0.75) {
+                    cellStyle =
+                      'bg-rose-500 text-white dark:bg-rose-600';
+                  } else if (ratio >= 0.45) {
+                    cellStyle =
+                      'bg-amber-400 text-slate-900 dark:bg-amber-500 dark:text-slate-950';
+                  } else if (ratio >= 0.2) {
+                    cellStyle =
+                      'bg-amber-200 text-amber-900 dark:bg-amber-900/70 dark:text-amber-200';
+                  } else {
+                    cellStyle =
+                      'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300';
+                  }
+                }
+
+                return (
+                  <button
+                    key={ymd}
+                    type="button"
+                    title={spent > 0 ? `${ymd}: ${formatRupiah(spent)}` : `${ymd}: Rp 0`}
+                    onClick={() => setSelectedDayYMD(isSelected ? null : ymd)}
+                    className={`h-9 rounded-lg text-xs font-semibold tabular-nums transition-all ${cellStyle} ${
+                      isSelected ? 'ring-2 ring-blue-600 ring-offset-1 dark:ring-offset-slate-900' : ''
+                    }`}
+                  >
+                    {day}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+              <span>Lebih hemat</span>
+              <div className="flex items-center gap-1">
+                <span className="w-3 h-3 rounded bg-slate-100 dark:bg-slate-800 inline-block" />
+                <span className="w-3 h-3 rounded bg-emerald-100 dark:bg-emerald-950/70 inline-block" />
+                <span className="w-3 h-3 rounded bg-amber-200 dark:bg-amber-900/70 inline-block" />
+                <span className="w-3 h-3 rounded bg-amber-400 dark:bg-amber-500 inline-block" />
+                <span className="w-3 h-3 rounded bg-rose-500 inline-block" />
+              </div>
+              <span>Pengeluaran tinggi</span>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Pencarian, Filter & Ekspor */}
+      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari deskripsi atau catatan..."
+              className="w-full h-10 pl-9 pr-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
           <button
             type="button"
-            onClick={onAddNewTx}
-            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-purple-600 text-white px-5 py-2 text-xs font-bold shadow-sm hover:bg-purple-700 transition-colors"
+            onClick={() => setFilterOpen((v) => !v)}
+            aria-label="Filter kategori dan tipe"
+            className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+              typeFilter !== 'all' || categoryFilter !== 'all'
+                ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
           >
-            <Plus className="w-4 h-4" />
-            {lang === 'id' ? 'Catat Transaksi' : 'Log Transaction'}
+            <Filter className="w-4 h-4" />
+            <span>Filter</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleShareSummary}
+            aria-label="Bagikan ringkasan"
+            className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+          >
+            {copiedSummary ? <Check className="w-4 h-4 text-emerald-600" /> : <Share2 className="w-4 h-4" />}
+            <span className="hidden sm:inline">{copiedSummary ? 'Tersalin' : 'Bagikan'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onExportCsv}
+            aria-label="Unduh laporan CSV"
+            className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+          >
+            <Download className="w-4 h-4" />
+            <span className="hidden sm:inline">Unduh</span>
           </button>
         </div>
+
+        {filterOpen && (
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as 'all' | TransactionType)}
+              className="h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+            >
+              <option value="all">Semua Tipe Transaksi</option>
+              <option value="expense">Hanya Pengeluaran</option>
+              <option value="income">Hanya Pemasukan</option>
+              <option value="transfer">Hanya Transfer</option>
+            </select>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+            >
+              <option value="all">Semua Kategori</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </section>
+
+      {/* Daftar Transaksi / Empty State */}
+      {groupedTransactions.length === 0 ? (
+        <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-6 py-12 text-center shadow-xs space-y-4">
+          {/* Custom SVG Receipt Illustration */}
+          <div className="mx-auto w-24 h-24 rounded-2xl bg-blue-50 dark:bg-blue-950/40 flex items-center justify-center">
+            <svg viewBox="0 0 80 80" className="w-16 h-16" fill="none">
+              <path
+                d="M20 14C20 11.7909 21.7909 10 24 10H56C58.2091 10 60 11.7909 60 14V68L54 63L48 68L42 63L36 68L30 63L24 68L20 64V14Z"
+                className="fill-white dark:fill-slate-800 stroke-blue-500"
+                strokeWidth="2.5"
+              />
+              <line x1="28" y1="24" x2="52" y2="24" className="stroke-blue-300 dark:stroke-blue-700" strokeWidth="3" strokeLinecap="round" />
+              <line x1="28" y1="34" x2="48" y2="34" className="stroke-slate-300 dark:stroke-slate-600" strokeWidth="3" strokeLinecap="round" />
+              <line x1="28" y1="44" x2="42" y2="44" className="stroke-slate-300 dark:stroke-slate-600" strokeWidth="3" strokeLinecap="round" />
+              <circle cx="52" cy="52" r="7" className="fill-blue-600" />
+              <path d="M52 49V55M49 52H55" stroke="white" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </div>
+          <div className="space-y-1">
+            <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+              Belum ada transaksi
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
+              Mulai catat pemasukan, pengeluaran, atau transfer rekeningmu untuk melihat riwayat keuangan di sini.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenNewTx({ type: 'expense' })}
+            className="min-h-[46px] px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition-colors"
+          >
+            + Tambah Transaksi Pertama
+          </button>
+        </section>
       ) : (
-        <div className="space-y-4">
-          {groupedByDate.map((group) => (
-            <section key={group.date} className="mucuw-card rounded-3xl overflow-hidden">
-              <div className="flex items-center justify-between gap-2 bg-[#FFFDF9] px-5 py-3 border-b border-slate-100">
-                <h2 className="font-display text-xs sm:text-sm font-extrabold text-slate-800">
-                  {formatDateGroupLabel(group.date, lang)}
-                </h2>
-                {group.dailyExpense > 0 && (
-                  <span className="text-xs font-bold text-rose-600 tabular-nums">
-                    {lang === 'id' ? 'Keluar ' : 'Spent '}
-                    {formatIDR(group.dailyExpense)}
-                  </span>
-                )}
+        <div className="space-y-3">
+          {groupedTransactions.map((group) => (
+            <section
+              key={group.date}
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden"
+            >
+              <div className="px-4 py-2.5 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  {formatDateGroupLabel(group.date)}
+                </span>
+                <span className="text-xs font-semibold font-num text-slate-600 dark:text-slate-300">
+                  {formatRupiah(group.net, true)}
+                </span>
               </div>
 
-              <div className="divide-y divide-slate-100 px-3 sm:px-5">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {group.items.map((tx) => {
-                  const cat = categoryMap.get(tx.categoryId);
-                  const wallet = walletMap.get(tx.walletId);
-                  const toWallet = tx.toWalletId ? walletMap.get(tx.toWalletId) : undefined;
-                  const isIncome = tx.type === 'income';
-                  const isTransfer = tx.type === 'transfer';
+                  const cat = categories.find((c) => c.id === tx.categoryId);
+                  const wal = workspace.wallets.find((w) => w.id === tx.walletId);
+                  const toWal = tx.toWalletId
+                    ? workspace.wallets.find((w) => w.id === tx.toWalletId)
+                    : null;
 
                   return (
-                    <div
+                    <button
                       key={tx.id}
-                      className="py-3.5 flex items-center justify-between gap-3"
+                      type="button"
+                      onClick={() => onEditTx(tx)}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                     >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="flex items-center gap-3 min-w-0">
                         <span
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl"
-                          style={{ backgroundColor: cat?.bgColor || '#F3E8FF' }}
-                        >
-                          {cat?.emoji || '✨'}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-slate-900 truncate">{tx.title}</p>
-                          <p className="text-xs text-slate-500 truncate mt-0.5">
-                            <span>{lang === 'id' ? cat?.name : cat?.nameEn || cat?.name}</span>
-                            <span aria-hidden="true"> · </span>
-                            <span>
-                              {isTransfer && toWallet
-                                ? `${wallet?.name || ''} → ${toWallet.name}`
-                                : wallet?.name || ''}
-                            </span>
-                            <span aria-hidden="true"> · </span>
-                            <span className="tabular-nums">{tx.time}</span>
-                            {tx.scope === 'business' && (
-                              <>
-                                <span aria-hidden="true"> · </span>
-                                <span className="font-semibold text-purple-600">Bisnis</span>
-                              </>
-                            )}
-                          </p>
-                          {tx.notes && (
-                            <p className="text-[11px] text-slate-400 truncate mt-0.5">{tx.notes}</p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        <p
-                          className={`text-sm font-extrabold tabular-nums mr-1 ${
-                            isTransfer
-                              ? 'text-indigo-600'
-                              : isIncome
-                                ? 'text-emerald-600'
-                                : 'text-rose-600'
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                            tx.type === 'transfer'
+                              ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400'
+                              : `${cat?.bgClass || 'bg-slate-100 dark:bg-slate-800'} ${cat?.colorClass || 'text-slate-600'}`
                           }`}
                         >
-                          {isTransfer ? '⇄ ' : isIncome ? '+' : '-'}
-                          {formatIDR(tx.amount)}
-                        </p>
-
-                        <button
-                          type="button"
-                          onClick={() => onEditTx(tx)}
-                          aria-label={`Edit ${tx.title}`}
-                          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-purple-100 hover:text-purple-700 transition-colors"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-
-                        {confirmDeleteId === tx.id ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDeleteTx(tx.id);
-                              setConfirmDeleteId(null);
-                            }}
-                            className="min-h-[38px] rounded-xl bg-rose-600 text-white px-2.5 text-[11px] font-bold hover:bg-rose-700 transition-colors"
-                          >
-                            {lang === 'id' ? 'Hapus?' : 'Delete?'}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(tx.id)}
-                            aria-label={`Hapus ${tx.title}`}
-                            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-rose-50 text-rose-500 hover:bg-rose-100 hover:text-rose-700 transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                          <CategoryIcon
+                            icon={tx.type === 'transfer' ? 'repeat' : cat?.icon || 'wallet'}
+                            className="w-4 h-4"
+                          />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {tx.title}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {tx.type === 'transfer'
+                              ? `${wal?.name || 'Rekening'} → ${toWal?.name || 'Tujuan'}`
+                              : `${cat?.name || 'Kategori'} · ${wal?.name || 'Rekening'}`}
+                            {tx.notes ? ` · ${tx.notes}` : ''}
+                          </p>
+                        </div>
                       </div>
-                    </div>
+                      <span
+                        className={`text-sm font-bold font-num shrink-0 ${
+                          tx.type === 'income'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : tx.type === 'transfer'
+                              ? 'text-blue-600 dark:text-blue-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
+                        {formatRupiah(tx.amount)}
+                      </span>
+                    </button>
                   );
                 })}
               </div>

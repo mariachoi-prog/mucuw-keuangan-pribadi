@@ -1,97 +1,71 @@
-import { Home, PieChart, Plus, ReceiptText, ScanLine } from 'lucide-react';
-import { AppLanguage, NavTab } from '../types/finance';
+import {
+  HeartPulse,
+  LayoutGrid,
+  MessageCircle,
+  Plus,
+  ReceiptText,
+  Target,
+  User,
+} from 'lucide-react';
+import { MainTab } from '../types/tracker';
 
 interface BottomNavProps {
-  activeTab: NavTab;
-  onSelectTab: (tab: NavTab) => void;
-  onOpenScan: () => void;
-  onOpenCenterSheet: () => void;
-  lang: AppLanguage;
+  activeTab: MainTab;
+  onSelectTab: (tab: MainTab) => void;
+  onOpenQuickAdd: () => void;
 }
 
-export function BottomNav({
-  activeTab,
-  onSelectTab,
-  onOpenScan,
-  onOpenCenterSheet,
-  lang,
-}: BottomNavProps) {
-  const labels = {
-    home: 'Home',
-    scan: lang === 'id' ? 'Scan Struk' : 'Scan',
-    transactions: lang === 'id' ? 'Transaksi' : 'History',
-    report: 'Report',
-  };
+const NAV_ITEMS: { id: MainTab; label: string; icon: typeof LayoutGrid }[] = [
+  { id: 'beranda', label: 'Beranda', icon: LayoutGrid },
+  { id: 'transaksi', label: 'Transaksi', icon: ReceiptText },
+  { id: 'rencana', label: 'Rencana', icon: Target },
+  { id: 'komunitas', label: 'Komunitas', icon: MessageCircle },
+  { id: 'profil', label: 'Profil', icon: User },
+  { id: 'kesehatan', label: 'Kesehatan', icon: HeartPulse },
+];
 
+export function BottomNav({ activeTab, onSelectTab, onOpenQuickAdd }: BottomNavProps) {
   return (
-    <nav
-      aria-label="Navigasi utama"
-      className="fixed bottom-0 left-0 right-0 z-40 border-t border-purple-100/90 bg-white/92 backdrop-blur-xl shadow-[0_-8px_30px_rgba(168,85,247,0.08)]"
-    >
-      <div className="mx-auto max-w-5xl px-2 sm:px-6">
-        <div className="grid grid-cols-5 items-center h-16">
-          <button
-            type="button"
-            onClick={() => onSelectTab('home')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-2xl transition-all active:scale-95 ${
-              activeTab === 'home' ? 'text-purple-600' : 'text-slate-400 hover:text-slate-600'
-            }`}
-          >
-            <Home className="w-5 h-5" strokeWidth={activeTab === 'home' ? 2.5 : 2} />
-            <span className="text-[11px] font-semibold tracking-tight whitespace-nowrap">
-              {labels.home}
-            </span>
-          </button>
+    <>
+      {/* Floating Action Button (FAB) */}
+      <button
+        type="button"
+        onClick={onOpenQuickAdd}
+        aria-label="Catat transaksi baru"
+        className="fixed bottom-20 right-4 sm:right-8 z-40 w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-lg shadow-blue-600/30 flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:focus-visible:ring-blue-800"
+      >
+        <Plus className="w-7 h-7 stroke-[2.5]" />
+      </button>
 
-          <button
-            type="button"
-            onClick={onOpenScan}
-            className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-2xl text-slate-500 hover:text-pink-500 transition-all active:scale-95"
-          >
-            <ScanLine className="w-5 h-5" strokeWidth={2} />
-            <span className="text-[11px] font-semibold tracking-tight whitespace-nowrap">
-              {labels.scan}
-            </span>
-          </button>
-
-          <div className="flex items-center justify-center">
-            <button
-              type="button"
-              aria-label="Tambah aksi cepat"
-              onClick={onOpenCenterSheet}
-              className="glossy-sheen -mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-tr from-purple-600 via-fuchsia-500 to-pink-400 text-white shadow-[0_10px_25px_rgba(168,85,247,0.45)] ring-4 ring-white transition-transform hover:scale-105 active:scale-95"
-            >
-              <Plus className="w-7 h-7" strokeWidth={2.75} />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onSelectTab('transactions')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-2xl transition-all active:scale-95 ${
-              activeTab === 'transactions' ? 'text-purple-600' : 'text-slate-400 hover:text-slate-600'
-            }`}
-          >
-            <ReceiptText className="w-5 h-5" strokeWidth={activeTab === 'transactions' ? 2.5 : 2} />
-            <span className="text-[11px] font-semibold tracking-tight whitespace-nowrap">
-              {labels.transactions}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSelectTab('report')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-2xl transition-all active:scale-95 ${
-              activeTab === 'report' ? 'text-purple-600' : 'text-slate-400 hover:text-slate-600'
-            }`}
-          >
-            <PieChart className="w-5 h-5" strokeWidth={activeTab === 'report' ? 2.5 : 2} />
-            <span className="text-[11px] font-semibold tracking-tight whitespace-nowrap">
-              {labels.report}
-            </span>
-          </button>
+      {/* Fixed Bottom Navigation Bar (6 Tabs) */}
+      <nav
+        aria-label="Navigasi utama"
+        className="fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800"
+      >
+        <div className="mx-auto max-w-4xl h-full grid grid-cols-6 items-center px-1">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectTab(item.id)}
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${
+                  active
+                    ? 'text-blue-600 dark:text-blue-400'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <Icon className={`w-5 h-5 ${active ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+                <span className="text-[10px] sm:text-[11px] font-semibold whitespace-nowrap truncate max-w-full px-0.5">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
-      </div>
-    </nav>
+      </nav>
+    </>
   );
 }

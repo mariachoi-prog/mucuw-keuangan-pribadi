@@ -1,0 +1,570 @@
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Download,
+  FileSpreadsheet,
+  HeartPulse,
+  HelpCircle,
+  Info,
+  LayoutGrid,
+  MessageCircle,
+  ReceiptText,
+  RotateCcw,
+  Target,
+  Trash2,
+  Upload,
+  User,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { useState } from 'react';
+import { NotificationAlert } from '../hooks/useTrackerStore';
+import { HouseholdMember, MainTab, TrackerRootState, WorkspaceData } from '../types/tracker';
+
+interface HeaderModalsProps {
+  activeModal: 'menu' | 'help' | 'collab' | 'notifications' | 'settings' | null;
+  onClose: () => void;
+  root: TrackerRootState;
+  workspace: WorkspaceData;
+  alerts: NotificationAlert[];
+  onNavigateTab: (tab: MainTab) => void;
+  onUpdateUserName: (name: string) => void;
+  onToggleDarkMode: () => void;
+  onToggleSimpleMode: () => void;
+  onCreateWorkspace: (name: string) => void;
+  onSelectWorkspace: (id: string) => void;
+  onAddHouseholdMember: (name: string, role: HouseholdMember['role'], email?: string) => void;
+  onRemoveHouseholdMember: (id: string) => void;
+  onExportJson: () => void;
+  onImportJson: (raw: string) => { ok: boolean; message: string };
+  onExportCsv: () => void;
+  onResetWorkspace: () => void;
+  onReopenOnboarding: () => void;
+}
+
+export function HeaderModals({
+  activeModal,
+  onClose,
+  root,
+  workspace,
+  alerts,
+  onNavigateTab,
+  onUpdateUserName,
+  onToggleDarkMode,
+  onToggleSimpleMode,
+  onCreateWorkspace,
+  onSelectWorkspace,
+  onAddHouseholdMember,
+  onRemoveHouseholdMember,
+  onExportJson,
+  onImportJson,
+  onExportCsv,
+  onResetWorkspace,
+  onReopenOnboarding,
+}: HeaderModalsProps) {
+  const [nameInput, setNameInput] = useState(root.userName);
+  const [newWsInput, setNewWsInput] = useState('');
+  const [memberName, setMemberName] = useState('');
+  const [memberRole, setMemberRole] = useState<HouseholdMember['role']>('Pasangan');
+  const [memberEmail, setMemberEmail] = useState('');
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  if (!activeModal) return null;
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+      const res = onImportJson(reader.result);
+      setImportMsg({ ok: res.ok, text: res.message });
+    };
+    reader.readAsText(file);
+  };
+
+  if (activeModal === 'menu') {
+    const navItems: { id: MainTab; label: string; desc: string; icon: typeof LayoutGrid }[] = [
+      { id: 'beranda', label: 'Beranda', desc: 'Ringkasan & langkah awal', icon: LayoutGrid },
+      { id: 'transaksi', label: 'Transaksi', desc: 'Riwayat & heatmap harian', icon: ReceiptText },
+      { id: 'rencana', label: 'Rencana', desc: 'Anggaran & target tabungan', icon: Target },
+      { id: 'komunitas', label: 'Komunitas', desc: 'Tantangan & diskusi', icon: MessageCircle },
+      { id: 'profil', label: 'Profil & Kekayaan', desc: 'Rekening, aset, & utang', icon: User },
+      { id: 'kesehatan', label: 'Kesehatan Finansial', desc: 'Skor & rasio keuangan', icon: HeartPulse },
+    ];
+
+    return (
+      <div className="fixed inset-0 z-50 flex bg-slate-950/50 backdrop-blur-sm">
+        <div className="w-80 max-w-[85vw] h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between overflow-y-auto">
+          <div className="space-y-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  Menu Navigasi
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{workspace.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Tutup menu"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onNavigateTab(item.id);
+                      onClose();
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <span className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white">{item.label}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{item.desc}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Ruang Kerja</p>
+              {root.workspaces.map((ws) => (
+                <button
+                  key={ws.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectWorkspace(ws.id);
+                    onClose();
+                  }}
+                  className={`w-full px-3 py-2 rounded-xl text-left text-xs font-semibold flex items-center justify-between ${
+                    ws.id === workspace.id
+                      ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="truncate">{ws.name}</span>
+                  {ws.id === workspace.id && <Check className="w-4 h-4" />}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+            <button
+              type="button"
+              onClick={onExportJson}
+              className="w-full min-h-[42px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              <span>Cadangkan Data (JSON)</span>
+            </button>
+          </div>
+        </div>
+        <div className="flex-1" onClick={onClose} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-sm p-0 sm:p-4">
+      <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-100 dark:border-slate-800">
+          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            {activeModal === 'help' && 'Panduan Singkat'}
+            {activeModal === 'collab' && 'Keluarga & Kolaborasi'}
+            {activeModal === 'notifications' && 'Notifikasi Keuangan'}
+            {activeModal === 'settings' && 'Pengaturan & Cadangan'}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          {activeModal === 'help' && (
+            <div className="space-y-3 text-sm text-slate-700 dark:text-slate-300">
+              <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900 flex gap-3">
+                <HelpCircle className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                <p className="text-xs leading-relaxed">
+                  Seluruh catatan tersimpan otomatis di <strong>localStorage</strong> browser ini tanpa biaya atau server. Gunakan cadangan file JSON di Pengaturan jika ingin memindahkan data ke perangkat lain.
+                </p>
+              </div>
+              <ol className="space-y-2.5 text-xs leading-relaxed list-decimal pl-4">
+                <li>
+                  <strong>Atur Rekening:</strong> Masuk ke tab <em>Profil → Rekening</em> untuk menambah Bank, Bank Digital, E-Wallet, atau Cash beserta saldo awalnya.
+                </li>
+                <li>
+                  <strong>Catat Harian:</strong> Tekan tombol biru <strong>+</strong> di kanan bawah kapan saja untuk mencatat pengeluaran, pemasukan, atau transfer antar rekening.
+                </li>
+                <li>
+                  <strong>Anggaran & Target:</strong> Buka tab <em>Rencana</em> untuk menentukan batas belanja bulanan dan target tabungan.
+                </li>
+                <li>
+                  <strong>Skor Kesehatan:</strong> Tab <em>Kesehatan</em> menghitung rasio tabungan, dana darurat, dan utang terhadap aset secara otomatis.
+                </li>
+              </ol>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full min-h-[44px] rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700"
+              >
+                Mengerti, Mulai Catat
+              </button>
+            </div>
+          )}
+
+          {activeModal === 'collab' && (
+            <div className="space-y-4">
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Kelola anggota ruang kerja <strong>{workspace.name}</strong> untuk mencatat keuangan keluarga atau pasangan secara terpisah per ruang kerja.
+              </p>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl">
+                {workspace.householdMembers.map((m) => (
+                  <div key={m.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white">{m.name}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {m.role}
+                        {m.email ? ` · ${m.email}` : ''}
+                      </p>
+                    </div>
+                    {m.role !== 'Pemilik' && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveHouseholdMember(m.id)}
+                        aria-label={`Hapus ${m.name}`}
+                        className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 space-y-2.5">
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5">
+                  <UserPlus className="w-4 h-4 text-blue-600" />
+                  <span>Tambah Anggota Keluarga</span>
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={memberName}
+                    onChange={(e) => setMemberName(e.target.value)}
+                    placeholder="Nama anggota"
+                    className="h-10 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
+                  />
+                  <select
+                    value={memberRole}
+                    onChange={(e) => setMemberRole(e.target.value as HouseholdMember['role'])}
+                    className="h-10 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
+                  >
+                    <option value="Pasangan">Pasangan</option>
+                    <option value="Anggota">Anggota</option>
+                  </select>
+                </div>
+                <input
+                  type="email"
+                  value={memberEmail}
+                  onChange={(e) => setMemberEmail(e.target.value)}
+                  placeholder="Email catatan (opsional)"
+                  className="w-full h-10 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!memberName.trim()) return;
+                      onAddHouseholdMember(memberName, memberRole, memberEmail);
+                      setMemberName('');
+                      setMemberEmail('');
+                    }}
+                    className="flex-1 min-h-[40px] rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+                  >
+                    Tambah Anggota
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(
+                        `Yuk gabung catat keuangan di ruang "${workspace.name}"!`,
+                      );
+                      setCopiedInvite(true);
+                      setTimeout(() => setCopiedInvite(false), 2000);
+                    }}
+                    className="px-3 min-h-[40px] rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                  >
+                    {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedInvite ? 'Tersalin' : 'Salin Ajakan'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeModal === 'notifications' && (
+            <div className="space-y-3">
+              {alerts.length === 0 ? (
+                <div className="py-8 text-center space-y-2">
+                  <Info className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    Semua terkendali
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Belum ada peringatan anggaran atau tagihan jatuh tempo saat ini.
+                  </p>
+                </div>
+              ) : (
+                alerts.map((al) => (
+                  <div
+                    key={al.id}
+                    className={`p-3.5 rounded-xl border flex gap-3 ${
+                      al.severity === 'danger'
+                        ? 'bg-rose-50/70 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900'
+                        : al.severity === 'warning'
+                          ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900'
+                          : 'bg-blue-50/70 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900'
+                    }`}
+                  >
+                    <AlertTriangle
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        al.severity === 'danger'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : al.severity === 'warning'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-blue-600 dark:text-blue-400'
+                      }`}
+                    />
+                    <div>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">{al.title}</p>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                        {al.description}
+                      </p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {activeModal === 'settings' && (
+            <div className="space-y-4">
+              {/* Nama Pengguna */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                  Nama Panggilan
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={nameInput}
+                    onChange={(e) => setNameInput(e.target.value)}
+                    className="flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onUpdateUserName(nameInput)}
+                    className="px-4 h-10 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+                  >
+                    Simpan
+                  </button>
+                </div>
+              </div>
+
+              {/* Tampilan */}
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl">
+                <div className="px-3.5 py-3 flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">Mode Gelap</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Nyaman di mata saat malam hari</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onToggleDarkMode}
+                    className={`w-12 h-7 rounded-full p-1 transition-colors ${
+                      root.darkMode ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                        root.darkMode ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+                <div className="px-3.5 py-3 flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">Mode SIMPLE</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Tampilan Beranda lebih ringkas</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onToggleSimpleMode}
+                    className={`w-12 h-7 rounded-full p-1 transition-colors ${
+                      root.simpleMode ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                        root.simpleMode ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Buat Ruang Kerja Baru */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                  Tambah Ruang Kerja / Dompet Utama
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newWsInput}
+                    onChange={(e) => setNewWsInput(e.target.value)}
+                    placeholder="cth: Keuangan Keluarga"
+                    className="flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newWsInput.trim()) return;
+                      onCreateWorkspace(newWsInput);
+                      setNewWsInput('');
+                    }}
+                    className="px-4 h-10 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-semibold"
+                  >
+                    Buat
+                  </button>
+                </div>
+              </div>
+
+              {/* Export & Import */}
+              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Cadangkan & Pulihkan Data
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={onExportJson}
+                    className="min-h-[42px] px-3 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export JSON</span>
+                  </button>
+                  <label className="cursor-pointer min-h-[42px] px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Import JSON</span>
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleImportFile}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={onExportCsv}
+                    className="min-h-[42px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>Unduh CSV</span>
+                  </button>
+                </div>
+                {importMsg && (
+                  <p
+                    className={`p-2.5 rounded-xl text-xs font-semibold ${
+                      importMsg.ok
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                        : 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                    }`}
+                  >
+                    {importMsg.text}
+                  </p>
+                )}
+              </div>
+
+              {/* Onboarding & Reset */}
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                {workspace.onboardingDismissed && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onReopenOnboarding();
+                      onClose();
+                    }}
+                    className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                  >
+                    Tampilkan Checklist Awal
+                  </button>
+                )}
+
+                {!confirmReset ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(true)}
+                    className="ml-auto text-xs font-semibold text-rose-600 dark:text-rose-400 inline-flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Ruang Ini</span>
+                  </button>
+                ) : (
+                  <div className="w-full p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                      Kosongkan semua data di {workspace.name}?
+                    </span>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onResetWorkspace();
+                          setConfirmReset(false);
+                          onClose();
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold"
+                      >
+                        Ya, Reset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReset(false)}
+                        className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 text-xs font-semibold"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

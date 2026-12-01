@@ -23,17 +23,16 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#FFFDF9] p-6">
-          <div className="max-w-md w-full rounded-3xl bg-white border border-rose-200 p-6 shadow-xl text-center space-y-3">
-            <p className="text-3xl">🧸</p>
-            <h1 className="font-display text-lg font-extrabold text-slate-900">
+        <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-slate-950 p-6">
+          <div className="max-w-md w-full rounded-2xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900 p-6 shadow-lg text-center space-y-3">
+            <h1 className="font-display text-lg font-bold text-slate-900 dark:text-white">
               Ups, terjadi kendala tampilan
             </h1>
-            <p className="text-xs text-slate-600 break-words">{this.state.message}</p>
+            <p className="text-xs text-slate-600 dark:text-slate-300 break-words">{this.state.message}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="min-h-[42px] rounded-full bg-purple-600 text-white px-5 py-2 text-xs font-bold"
+              className="min-h-[42px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-xs font-bold"
             >
               Muat Ulang Aplikasi
             </button>

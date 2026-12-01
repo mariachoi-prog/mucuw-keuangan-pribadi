@@ -1,0 +1,196 @@
+export type MainTab =
+  | 'beranda'
+  | 'transaksi'
+  | 'rencana'
+  | 'komunitas'
+  | 'profil'
+  | 'kesehatan';
+
+export type WealthChapter =
+  | 'bulan-ini'
+  | 'rekening'
+  | 'investasi'
+  | 'aset'
+  | 'kartu-kredit'
+  | 'utang';
+
+export type WalletGroup = 'bank' | 'digital_bank' | 'ewallet' | 'cash';
+
+export interface WalletAccount {
+  id: string;
+  name: string;
+  institution: string;
+  group: WalletGroup;
+  balance: number;
+  updatedAt: string;
+}
+
+export interface WalletHistoryEntry {
+  id: string;
+  walletId: string;
+  walletName: string;
+  previousBalance: number;
+  newBalance: number;
+  note: string;
+  timestamp: string;
+}
+
+export type TransactionType = 'expense' | 'income' | 'transfer';
+
+export type CategoryIconKey =
+  | 'utensils'
+  | 'car'
+  | 'shopping-bag'
+  | 'zap'
+  | 'heart'
+  | 'gamepad'
+  | 'graduation-cap'
+  | 'wallet'
+  | 'briefcase'
+  | 'trending-up'
+  | 'home'
+  | 'gift'
+  | 'repeat';
+
+export interface CategoryItem {
+  id: string;
+  name: string;
+  type: 'expense' | 'income';
+  icon: CategoryIconKey;
+  colorClass: string;
+  bgClass: string;
+}
+
+export interface TransactionItem {
+  id: string;
+  type: TransactionType;
+  amount: number;
+  title: string;
+  categoryId: string;
+  walletId: string;
+  toWalletId?: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  notes?: string;
+}
+
+export interface BudgetLimit {
+  id: string;
+  categoryId: string;
+  limitAmount: number;
+}
+
+export interface SavingsGoal {
+  id: string;
+  title: string;
+  targetAmount: number;
+  currentAmount: number;
+  targetDate: string; // YYYY-MM-DD
+  accent: 'blue' | 'purple' | 'pink' | 'emerald' | 'amber';
+}
+
+export type InvestmentKind = 'saham' | 'emas' | 'kripto' | 'reksadana';
+
+export interface InvestmentHolding {
+  id: string;
+  kind: InvestmentKind;
+  name: string;
+  platform: string;
+  buyValue: number;
+  currentValue: number;
+  unitsLabel: string;
+}
+
+export type PhysicalAssetKind = 'kendaraan' | 'properti' | 'elektronik' | 'koleksi';
+
+export interface PhysicalAsset {
+  id: string;
+  kind: PhysicalAssetKind;
+  name: string;
+  estimatedValue: number;
+  notes?: string;
+}
+
+export interface CreditCardAccount {
+  id: string;
+  name: string;
+  bank: string;
+  creditLimit: number;
+  currentUsage: number;
+  dueDay: number; // 1 - 31
+  lastPaidMonth?: string;
+}
+
+export interface DebtRecord {
+  id: string;
+  kind: 'debt' | 'receivable';
+  counterparty: string;
+  title: string;
+  totalAmount: number;
+  remainingAmount: number;
+  monthlyInstallment: number;
+  dueDate: string;
+  notes?: string;
+}
+
+export interface CommunityComment {
+  id: string;
+  author: string;
+  level: number;
+  text: string;
+  createdAt: string;
+}
+
+export interface CommunityPost {
+  id: string;
+  channel: 'global' | 'keluarga' | 'berita';
+  author: string;
+  level: number;
+  badgeTitle: string;
+  content: string;
+  createdAt: string;
+  likes: number;
+  likedByMe?: boolean;
+  pinned?: boolean;
+  comments: CommunityComment[];
+}
+
+export interface HouseholdMember {
+  id: string;
+  name: string;
+  role: 'Pemilik' | 'Pasangan' | 'Anggota';
+  email?: string;
+}
+
+export interface WorkspaceData {
+  id: string;
+  name: string;
+  wallets: WalletAccount[];
+  walletHistory: WalletHistoryEntry[];
+  walletEditLocked: boolean;
+  transactions: TransactionItem[];
+  budgets: BudgetLimit[];
+  goals: SavingsGoal[];
+  investments: InvestmentHolding[];
+  physicalAssets: PhysicalAsset[];
+  creditCards: CreditCardAccount[];
+  debts: DebtRecord[];
+  includeDebtInNetWorth: boolean;
+  onboardingDismissed: boolean;
+  onboardingManualSteps: string[];
+  roadmapManualSteps: string[];
+  paydayDay: number | null;
+  challengeJoined: boolean;
+  challengeCheckIns: string[]; // YYYY-MM-DD
+  challengeCoins: number;
+  communityPosts: CommunityPost[];
+  householdMembers: HouseholdMember[];
+}
+
+export interface TrackerRootState {
+  userName: string;
+  darkMode: boolean;
+  simpleMode: boolean;
+  activeWorkspaceId: string;
+  workspaces: WorkspaceData[];
+}
