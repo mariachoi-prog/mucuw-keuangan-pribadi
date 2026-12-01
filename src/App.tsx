@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { AiReceiptScannerModal } from './components/AiReceiptScannerModal';
 import { BottomNav } from './components/BottomNav';
 import { CommunityView } from './components/CommunityView';
 import { DashboardView } from './components/DashboardView';
+import { GmailAuthScreen } from './components/GmailAuthScreen';
 import { HeaderModals } from './components/HeaderModals';
 import { HealthView } from './components/HealthView';
 import { PlanView } from './components/PlanView';
@@ -24,6 +26,19 @@ export default function App() {
   const [editingTx, setEditingTx] = useState<TransactionItem | null>(null);
   const [txInitial, setTxInitial] = useState<TxModalInitial | null>(null);
 
+  const [aiScanOpen, setAiScanOpen] = useState(false);
+  const [aiInitialFile, setAiInitialFile] = useState<File | null>(null);
+
+  if (!store.activeGmail) {
+    return (
+      <GmailAuthScreen
+        savedGmails={store.savedGmails}
+        onLoginGmail={store.loginWithGmail}
+        onRemoveSavedGmail={store.removeSavedGmail}
+      />
+    );
+  }
+
   const openNewTx = (initial?: TxModalInitial) => {
     setEditingTx(null);
     setTxInitial(initial || null);
@@ -34,6 +49,11 @@ export default function App() {
     setEditingTx(tx);
     setTxInitial(null);
     setTxModalOpen(true);
+  };
+
+  const openAiScan = (file?: File | null) => {
+    setAiInitialFile(file || null);
+    setAiScanOpen(true);
   };
 
   const handleNavigateTab = (tab: MainTab, chapter?: WealthChapter) => {
@@ -67,6 +87,7 @@ export default function App() {
         {activeTab === 'beranda' && (
           <DashboardView
             userName={store.root.userName}
+            activeGmail={store.activeGmail}
             userLevel={store.derived.userLevel}
             simpleMode={store.root.simpleMode}
             workspace={store.workspace}
@@ -77,7 +98,7 @@ export default function App() {
             onToggleSimpleMode={store.toggleSimpleMode}
             onDismissOnboarding={() => store.dismissOnboarding(true)}
             onToggleSeedTomorrow={() => store.toggleOnboardingStep('seed_tomorrow')}
-            onOpenHelpGuide={handleOpenHelp}
+            onOpenAiScan={openAiScan}
             onOpenNewTx={openNewTx}
             onEditTx={openEditTx}
             onNavigateTab={handleNavigateTab}
@@ -89,6 +110,7 @@ export default function App() {
             workspace={store.workspace}
             categories={store.categories}
             onOpenNewTx={openNewTx}
+            onOpenAiScan={() => openAiScan()}
             onEditTx={openEditTx}
             onExportCsv={store.exportTransactionsCsv}
           />
@@ -169,6 +191,7 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onOpenQuickAdd={() => openNewTx({ type: 'expense' })}
+        onOpenAiScan={() => openAiScan()}
       />
 
       <TransactionModal
@@ -186,6 +209,21 @@ export default function App() {
         onSaveEdit={store.updateTransaction}
         onDelete={store.deleteTransaction}
         onQuickAddWallet={store.addWallet}
+        onSwitchToAiScan={() => openAiScan()}
+      />
+
+      <AiReceiptScannerModal
+        open={aiScanOpen}
+        initialFile={aiInitialFile}
+        onClose={() => {
+          setAiScanOpen(false);
+          setAiInitialFile(null);
+        }}
+        wallets={store.workspace.wallets}
+        categories={store.categories}
+        onSaveTransaction={store.addTransaction}
+        onQuickAddWallet={store.addWallet}
+        onScanSuccessMarkOnboarding={() => store.completeOnboardingStep('ai_scan')}
       />
 
       <HeaderModals
@@ -193,6 +231,7 @@ export default function App() {
         onClose={() => setHeaderModal(null)}
         root={store.root}
         workspace={store.workspace}
+        activeGmail={store.activeGmail}
         alerts={store.derived.alerts}
         onNavigateTab={handleNavigateTab}
         onUpdateUserName={store.setUserName}
@@ -207,6 +246,7 @@ export default function App() {
         onExportCsv={store.exportTransactionsCsv}
         onResetWorkspace={store.resetActiveWorkspace}
         onReopenOnboarding={() => store.dismissOnboarding(false)}
+        onLogoutGmail={store.logoutGmail}
       />
     </div>
   );

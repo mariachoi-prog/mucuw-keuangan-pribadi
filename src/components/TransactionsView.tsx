@@ -1,5 +1,5 @@
 import {
-  Check,
+  Camera,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -7,7 +7,6 @@ import {
   Download,
   Filter,
   Search,
-  Share2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CategoryItem, TransactionItem, TransactionType, WorkspaceData } from '../types/tracker';
@@ -28,6 +27,7 @@ interface TransactionsViewProps {
   workspace: WorkspaceData;
   categories: CategoryItem[];
   onOpenNewTx: (initial?: TxModalInitial) => void;
+  onOpenAiScan: () => void;
   onEditTx: (tx: TransactionItem) => void;
   onExportCsv: () => void;
 }
@@ -36,6 +36,7 @@ export function TransactionsView({
   workspace,
   categories,
   onOpenNewTx,
+  onOpenAiScan,
   onEditTx,
   onExportCsv,
 }: TransactionsViewProps) {
@@ -50,11 +51,9 @@ export function TransactionsView({
   const [filterOpen, setFilterOpen] = useState(false);
   const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [copiedSummary, setCopiedSummary] = useState(false);
 
   const monthKey = toMonthKey(year, month);
 
-  // Daily expense map for selected month (Spending Heatmap)
   const { dailyExpenseMap, maxDailyExpense, daysInMonth, firstWeekdayOffset } = useMemo(() => {
     const map = new Map<string, number>();
     let maxVal = 0;
@@ -68,7 +67,6 @@ export function TransactionsView({
     });
 
     const totalDays = new Date(year, month + 1, 0).getDate();
-    // Monday-first weekday index (0..6)
     const rawDay = new Date(year, month, 1).getDay();
     const offset = rawDay === 0 ? 6 : rawDay - 1;
 
@@ -80,7 +78,6 @@ export function TransactionsView({
     };
   }, [month, monthKey, workspace.transactions, year]);
 
-  // Filtered transactions
   const filteredTransactions = useMemo(() => {
     const todayYMD = getTodayYMD();
     const todayDate = new Date();
@@ -104,11 +101,12 @@ export function TransactionsView({
       .filter((t) => {
         if (!q) return true;
         return (
-          t.title.toLowerCase().includes(q) ||
-          (t.notes || '').toLowerCase().includes(q)
+          t.title.toLowerCase().includes(q) || (t.notes || '').toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => (a.date === b.date ? b.time.localeCompare(a.time) : b.date.localeCompare(a.date)));
+      .sort((a, b) =>
+        a.date === b.date ? b.time.localeCompare(a.time) : b.date.localeCompare(a.date),
+      );
   }, [
     categoryFilter,
     monthKey,
@@ -120,7 +118,6 @@ export function TransactionsView({
     year,
   ]);
 
-  // Grouped by date
   const groupedTransactions = useMemo(() => {
     const groups: { date: string; items: TransactionItem[]; net: number }[] = [];
     const byDate = new Map<string, TransactionItem[]>();
@@ -142,19 +139,6 @@ export function TransactionsView({
 
     return groups;
   }, [filteredTransactions]);
-
-  const handleShareSummary = () => {
-    const inc = filteredTransactions
-      .filter((t) => t.type === 'income')
-      .reduce((s, t) => s + t.amount, 0);
-    const exp = filteredTransactions
-      .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + t.amount, 0);
-    const summary = `Ringkasan ${workspace.name} (${getMonthYearLabel(year, month)}):\nPemasukan: ${formatRupiah(inc)}\nPengeluaran: ${formatRupiah(exp)}\nSelisih: ${formatRupiah(inc - exp, true)}`;
-    navigator.clipboard?.writeText(summary);
-    setCopiedSummary(true);
-    setTimeout(() => setCopiedSummary(false), 2000);
-  };
 
   return (
     <div className="space-y-4 pb-4">
@@ -283,19 +267,15 @@ export function TransactionsView({
                 let cellStyle =
                   'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
                 if (spent > 0) {
-                  if (ratio >= 0.75) {
-                    cellStyle =
-                      'bg-rose-500 text-white dark:bg-rose-600';
-                  } else if (ratio >= 0.45) {
-                    cellStyle =
-                      'bg-amber-400 text-slate-900 dark:bg-amber-500 dark:text-slate-950';
-                  } else if (ratio >= 0.2) {
+                  if (ratio >= 0.75) cellStyle = 'bg-rose-500 text-white dark:bg-rose-600';
+                  else if (ratio >= 0.45)
+                    cellStyle = 'bg-amber-400 text-slate-900 dark:bg-amber-500 dark:text-slate-950';
+                  else if (ratio >= 0.2)
                     cellStyle =
                       'bg-amber-200 text-amber-900 dark:bg-amber-900/70 dark:text-amber-200';
-                  } else {
+                  else
                     cellStyle =
                       'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300';
-                  }
                 }
 
                 return (
@@ -305,7 +285,9 @@ export function TransactionsView({
                     title={spent > 0 ? `${ymd}: ${formatRupiah(spent)}` : `${ymd}: Rp 0`}
                     onClick={() => setSelectedDayYMD(isSelected ? null : ymd)}
                     className={`h-9 rounded-lg text-xs font-semibold tabular-nums transition-all ${cellStyle} ${
-                      isSelected ? 'ring-2 ring-blue-600 ring-offset-1 dark:ring-offset-slate-900' : ''
+                      isSelected
+                        ? 'ring-2 ring-blue-600 ring-offset-1 dark:ring-offset-slate-900'
+                        : ''
                     }`}
                   >
                     {day}
@@ -329,10 +311,10 @@ export function TransactionsView({
         )}
       </section>
 
-      {/* Pencarian, Filter & Ekspor */}
+      {/* Pencarian, Filter, Scan AI & Unduh Laporan */}
       <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative flex-1 min-w-[180px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -359,12 +341,12 @@ export function TransactionsView({
 
           <button
             type="button"
-            onClick={handleShareSummary}
-            aria-label="Bagikan ringkasan"
-            className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+            onClick={onOpenAiScan}
+            aria-label="Scan struk dengan kamera AI"
+            className="min-h-[40px] px-3 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-xs font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-100 inline-flex items-center gap-1.5"
           >
-            {copiedSummary ? <Check className="w-4 h-4 text-emerald-600" /> : <Share2 className="w-4 h-4" />}
-            <span className="hidden sm:inline">{copiedSummary ? 'Tersalin' : 'Bagikan'}</span>
+            <Camera className="w-4 h-4" />
+            <span>Scan AI</span>
           </button>
 
           <button
@@ -374,7 +356,7 @@ export function TransactionsView({
             className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
           >
             <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Unduh</span>
+            <span className="hidden sm:inline">Unduh CSV</span>
           </button>
         </div>
 
@@ -409,7 +391,6 @@ export function TransactionsView({
       {/* Daftar Transaksi / Empty State */}
       {groupedTransactions.length === 0 ? (
         <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-6 py-12 text-center shadow-xs space-y-4">
-          {/* Custom SVG Receipt Illustration */}
           <div className="mx-auto w-24 h-24 rounded-2xl bg-blue-50 dark:bg-blue-950/40 flex items-center justify-center">
             <svg viewBox="0 0 80 80" className="w-16 h-16" fill="none">
               <path
@@ -417,9 +398,33 @@ export function TransactionsView({
                 className="fill-white dark:fill-slate-800 stroke-blue-500"
                 strokeWidth="2.5"
               />
-              <line x1="28" y1="24" x2="52" y2="24" className="stroke-blue-300 dark:stroke-blue-700" strokeWidth="3" strokeLinecap="round" />
-              <line x1="28" y1="34" x2="48" y2="34" className="stroke-slate-300 dark:stroke-slate-600" strokeWidth="3" strokeLinecap="round" />
-              <line x1="28" y1="44" x2="42" y2="44" className="stroke-slate-300 dark:stroke-slate-600" strokeWidth="3" strokeLinecap="round" />
+              <line
+                x1="28"
+                y1="24"
+                x2="52"
+                y2="24"
+                className="stroke-blue-300 dark:stroke-blue-700"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+              <line
+                x1="28"
+                y1="34"
+                x2="48"
+                y2="34"
+                className="stroke-slate-300 dark:stroke-slate-600"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+              <line
+                x1="28"
+                y1="44"
+                x2="42"
+                y2="44"
+                className="stroke-slate-300 dark:stroke-slate-600"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
               <circle cx="52" cy="52" r="7" className="fill-blue-600" />
               <path d="M52 49V55M49 52H55" stroke="white" strokeWidth="2" strokeLinecap="round" />
             </svg>
@@ -429,16 +434,26 @@ export function TransactionsView({
               Belum ada transaksi
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
-              Mulai catat pemasukan, pengeluaran, atau transfer rekeningmu untuk melihat riwayat keuangan di sini.
+              Mulai catat secara manual atau scan foto struk belanja dan bukti transfer pakai AI.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenNewTx({ type: 'expense' })}
-            className="min-h-[46px] px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition-colors"
-          >
-            + Tambah Transaksi Pertama
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onOpenNewTx({ type: 'expense' })}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors"
+            >
+              + Tambah Manual
+            </button>
+            <button
+              type="button"
+              onClick={onOpenAiScan}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 hover:bg-blue-100"
+            >
+              <Camera className="w-4 h-4" />
+              <span>Scan Struk AI</span>
+            </button>
+          </div>
         </section>
       ) : (
         <div className="space-y-3">

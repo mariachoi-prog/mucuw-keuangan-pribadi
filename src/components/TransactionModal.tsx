@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Camera, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CategoryItem, TransactionItem, TransactionType, WalletAccount } from '../types/tracker';
 import { formatRupiah, getCurrentTimeHM, getTodayYMD } from '../utils/format';
@@ -24,6 +24,7 @@ interface TransactionModalProps {
   onSaveEdit: (tx: TransactionItem) => void;
   onDelete: (txId: string) => void;
   onQuickAddWallet: (input: Omit<WalletAccount, 'id' | 'updatedAt'>) => WalletAccount;
+  onSwitchToAiScan?: () => void;
 }
 
 const PRESET_AMOUNTS = [20000, 50000, 100000, 250000];
@@ -39,6 +40,7 @@ export function TransactionModal({
   onSaveEdit,
   onDelete,
   onQuickAddWallet,
+  onSwitchToAiScan,
 }: TransactionModalProps) {
   const [type, setType] = useState<TransactionType>('expense');
   const [amountStr, setAmountStr] = useState('');
@@ -166,18 +168,33 @@ export function TransactionModal({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-sm p-0 sm:p-4">
       <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-100 dark:border-slate-800">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 px-5 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-100 dark:border-slate-800">
           <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
             {editingTx ? 'Edit Transaksi' : 'Catat Transaksi'}
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup modal"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {!editingTx && onSwitchToAiScan && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onSwitchToAiScan();
+                }}
+                className="min-h-[36px] px-3 rounded-xl bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-950 text-blue-600 dark:text-blue-400 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Scan Struk AI</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup modal"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">

@@ -16,6 +16,13 @@ export type WealthChapter =
 
 export type WalletGroup = 'bank' | 'digital_bank' | 'ewallet' | 'cash';
 
+export interface GmailAccountProfile {
+  email: string;
+  name: string;
+  avatarUrl?: string;
+  lastLoginAt: string;
+}
+
 export interface WalletAccount {
   id: string;
   name: string;

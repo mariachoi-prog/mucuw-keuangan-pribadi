@@ -1,6 +1,7 @@
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Camera,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -8,13 +9,13 @@ import {
   ReceiptText,
   Sparkles,
   Upload,
-  Wallet,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import userAvatarImg from '../assets/images/user_profile_avatar_1796112633252.jpg';
 import {
   CategoryItem,
+  GmailAccountProfile,
   MainTab,
   TransactionItem,
   WealthChapter,
@@ -36,6 +37,7 @@ type PeriodRange = 'bulan' | 'minggu' | 'tahun' | 'semua';
 
 interface DashboardViewProps {
   userName: string;
+  activeGmail: GmailAccountProfile;
   userLevel: number;
   simpleMode: boolean;
   workspace: WorkspaceData;
@@ -52,7 +54,7 @@ interface DashboardViewProps {
   onToggleSimpleMode: () => void;
   onDismissOnboarding: () => void;
   onToggleSeedTomorrow: () => void;
-  onOpenHelpGuide: () => void;
+  onOpenAiScan: (file?: File | null) => void;
   onOpenNewTx: (initial?: TxModalInitial) => void;
   onEditTx: (tx: TransactionItem) => void;
   onNavigateTab: (tab: MainTab, wealthChapter?: WealthChapter) => void;
@@ -60,6 +62,7 @@ interface DashboardViewProps {
 
 export function DashboardView({
   userName,
+  activeGmail,
   userLevel,
   simpleMode,
   workspace,
@@ -70,7 +73,7 @@ export function DashboardView({
   onToggleSimpleMode,
   onDismissOnboarding,
   onToggleSeedTomorrow,
-  onOpenHelpGuide,
+  onOpenAiScan,
   onOpenNewTx,
   onEditTx,
   onNavigateTab,
@@ -79,7 +82,6 @@ export function DashboardView({
   const [periodRange, setPeriodRange] = useState<PeriodRange>('bulan');
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
-  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(null);
   const [avatarError, setAvatarError] = useState(false);
 
   const activeMonthKey = toMonthKey(year, month);
@@ -130,22 +132,16 @@ export function DashboardView({
     };
   }, [categories, periodTransactions]);
 
-  // SVG circular progress math
   const radius = 20;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (onboarding.doneCount / 4) * circumference;
 
-  const handleReceiptPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const avatarSrc = activeGmail.avatarUrl || userAvatarImg;
+
+  const handleFileTriggerAi = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setReceiptPreviewUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    if (file) onOpenAiScan(file);
   };
 
   return (
@@ -157,19 +153,21 @@ export function DashboardView({
             <div className="w-13 h-13 rounded-2xl overflow-hidden border border-blue-100 dark:border-slate-700 bg-blue-50 dark:bg-slate-800 shrink-0 flex items-center justify-center">
               {!avatarError ? (
                 <img
-                  src={userAvatarImg}
-                  alt={`Avatar ${userName}`}
+                  src={avatarSrc}
+                  alt={`Foto profil ${userName}`}
                   referrerPolicy="no-referrer"
                   onError={() => setAvatarError(true)}
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <Wallet className="w-6 h-6 text-blue-600" />
+                <span className="text-lg font-bold text-blue-600">
+                  {userName.charAt(0).toUpperCase()}
+                </span>
               )}
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {getTimeGreeting()}
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+                {getTimeGreeting()} · {activeGmail.email}
               </p>
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">
@@ -182,7 +180,6 @@ export function DashboardView({
             </div>
           </div>
 
-          {/* Toggle Switch Mode SIMPLE */}
           <div className="flex items-center gap-2.5 ml-auto">
             <span className="text-xs font-bold tracking-wide text-slate-600 dark:text-slate-300">
               SIMPLE
@@ -245,7 +242,7 @@ export function DashboardView({
                   Langkah Awal
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Selesaikan daftar ini untuk memulai kebiasaan finansial sehat
+                  Checklist pengguna baru untuk memulai pencatatan rapi
                 </p>
               </div>
             </div>
@@ -261,7 +258,6 @@ export function DashboardView({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {/* Step 1 */}
             <button
               type="button"
               onClick={() => {
@@ -292,7 +288,6 @@ export function DashboardView({
               </span>
             </button>
 
-            {/* Step 2 */}
             <button
               type="button"
               onClick={onToggleSeedTomorrow}
@@ -319,7 +314,6 @@ export function DashboardView({
               </span>
             </button>
 
-            {/* Step 3 */}
             <button
               type="button"
               onClick={() => onNavigateTab('profil', 'rekening')}
@@ -348,10 +342,9 @@ export function DashboardView({
               </span>
             </button>
 
-            {/* Step 4 */}
             <button
               type="button"
-              onClick={onOpenHelpGuide}
+              onClick={() => onOpenAiScan(null)}
               className="min-h-[48px] px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-left transition-colors"
             >
               <span className="flex items-center gap-2.5 min-w-0">
@@ -363,7 +356,7 @@ export function DashboardView({
                   }`}
                 />
                 <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-                  4. Panduan singkat
+                  4. Coba scan struk pakai AI
                 </span>
               </span>
               <span
@@ -373,7 +366,7 @@ export function DashboardView({
                     : 'text-blue-600 dark:text-blue-400'
                 }`}
               >
-                {onboarding.step4Done ? 'Beres' : 'Baca'}
+                {onboarding.step4Done ? 'Beres' : 'Scan'}
               </span>
             </button>
           </div>
@@ -451,9 +444,7 @@ export function DashboardView({
           <p className="mt-1.5 text-lg sm:text-xl font-bold font-num text-emerald-600 dark:text-emerald-400 truncate">
             {formatRupiah(totalIncome)}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            Periode terpilih
-          </p>
+          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Periode terpilih</p>
         </div>
 
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
@@ -464,9 +455,7 @@ export function DashboardView({
           <p className="mt-1.5 text-lg sm:text-xl font-bold font-num text-rose-600 dark:text-rose-400 truncate">
             {formatRupiah(totalExpense)}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            Periode terpilih
-          </p>
+          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Periode terpilih</p>
         </div>
 
         <button
@@ -484,114 +473,49 @@ export function DashboardView({
         </button>
       </section>
 
-      {/* Kartu Fitur Cepat / Tips Pencatatan */}
-      <section className="rounded-2xl bg-gradient-to-br from-blue-50 via-sky-50 to-indigo-50 dark:from-blue-950/50 dark:via-slate-900 dark:to-indigo-950/40 border border-blue-100 dark:border-blue-900/60 p-4 sm:p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-300">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Catat Cepat & Bukti Transfer</span>
-            </div>
-            <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-              Unggah struk belanja atau pakai tombol pintas harian
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300 max-w-xl">
-              Pratinjau foto struk langsung di layar untuk memudahkan input nominal, atau catat pos rutin dalam satu ketukan.
-            </p>
+      {/* Kartu Fitur Cepat AI: "Bukti bayar langsung tercatat" */}
+      <section className="rounded-2xl bg-gradient-to-br from-blue-50 via-sky-50 to-indigo-50 dark:from-blue-950/60 dark:via-slate-900 dark:to-indigo-950/40 border border-blue-200/80 dark:border-blue-900/60 p-4 sm:p-5 space-y-3.5">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-300">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Scan Struk / Bukti Bayar (AI)</span>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <label className="cursor-pointer min-h-[42px] px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors">
-              <Upload className="w-4 h-4" />
-              <span>Foto Struk</span>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleReceiptPick}
-                className="hidden"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={() => onOpenNewTx({ type: 'expense' })}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors"
-            >
-              + Catat Sekarang
-            </button>
-          </div>
+          <h3 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+            Bukti bayar langsung tercatat
+          </h3>
+          <p className="text-xs text-slate-600 dark:text-slate-300 max-w-2xl">
+            Unggah screenshot M-Banking, QRIS, atau foto struk belanja — AI otomatis mengisi nominal, merchant, kategori, tanggal, rincian item, dan bank terkait.
+          </p>
         </div>
 
-        {/* Quick Preset Chips */}
-        <div className="mt-3 pt-3 border-t border-blue-200/60 dark:border-slate-800 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              onOpenNewTx({ type: 'expense', title: 'Makan Siang', amount: 35000, categoryId: 'cat_food' })
-            }
-            className="min-h-[34px] px-3 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-blue-100 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white"
-          >
-            Makan Siang · Rp 35 rb
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onOpenNewTx({ type: 'expense', title: 'Transportasi', amount: 25000, categoryId: 'cat_transport' })
-            }
-            className="min-h-[34px] px-3 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-blue-100 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white"
-          >
-            Transport · Rp 25 rb
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onOpenNewTx({ type: 'income', title: 'Pemasukan Bulanan', categoryId: 'cat_salary' })
-            }
-            className="min-h-[34px] px-3 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-blue-100 dark:border-slate-700 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:bg-white"
-          >
-            + Pemasukan Gaji
-          </button>
-        </div>
-
-        {receiptPreviewUrl && (
-          <div className="mt-3 p-3 rounded-xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-700 flex flex-col sm:flex-row items-center gap-3">
-            <img
-              src={receiptPreviewUrl}
-              alt="Pratinjau foto struk"
-              referrerPolicy="no-referrer"
-              className="w-24 h-24 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label className="cursor-pointer min-h-[46px] px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-2 transition-colors">
+            <Upload className="w-4 h-4 shrink-0" />
+            <span>Upload Screenshot Bukti Transfer / QRIS</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleFileTriggerAi}
+              className="hidden"
             />
-            <div className="flex-1 space-y-2 text-center sm:text-left">
-              <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                Struk siap disalin ke form catatan
-              </p>
-              <div className="flex flex-wrap justify-center sm:justify-start gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenNewTx({ type: 'expense', title: 'Belanja Struk' });
-                    setReceiptPreviewUrl(null);
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold"
-                >
-                  Isi Form Transaksi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReceiptPreviewUrl(null)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300"
-                >
-                  Hapus Foto
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+          </label>
+          <label className="cursor-pointer min-h-[46px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors">
+            <Camera className="w-4 h-4 shrink-0" />
+            <span>Foto Struk Belanja</span>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleFileTriggerAi}
+              className="hidden"
+            />
+          </label>
+        </div>
       </section>
 
       {/* Mode Detail (tersembunyi saat SIMPLE aktif) */}
       {!simpleMode && (
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* Pengeluaran per Kategori */}
           <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3.5">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
@@ -607,7 +531,7 @@ export function DashboardView({
             </div>
 
             {categoryBreakdown.length === 0 ? (
-              <div className="py-6 text-center space-y-2">
+              <div className="py-6 text-center">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Belum ada pengeluaran pada periode ini.
                 </p>
@@ -643,7 +567,6 @@ export function DashboardView({
             )}
           </div>
 
-          {/* Transaksi Terbaru */}
           <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
@@ -664,13 +587,22 @@ export function DashboardView({
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Belum ada catatan transaksi di periode ini.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => onOpenNewTx({ type: 'expense' })}
-                  className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
-                >
-                  + Tambah Transaksi Pertama
-                </button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenNewTx({ type: 'expense' })}
+                    className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+                  >
+                    + Tambah Manual
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAiScan(null)}
+                    className="px-4 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold"
+                  >
+                    Scan Struk AI
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800">

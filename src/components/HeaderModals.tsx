@@ -8,6 +8,7 @@ import {
   HelpCircle,
   Info,
   LayoutGrid,
+  LogOut,
   MessageCircle,
   ReceiptText,
   RotateCcw,
@@ -20,13 +21,20 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { NotificationAlert } from '../hooks/useTrackerStore';
-import { HouseholdMember, MainTab, TrackerRootState, WorkspaceData } from '../types/tracker';
+import {
+  GmailAccountProfile,
+  HouseholdMember,
+  MainTab,
+  TrackerRootState,
+  WorkspaceData,
+} from '../types/tracker';
 
 interface HeaderModalsProps {
   activeModal: 'menu' | 'help' | 'collab' | 'notifications' | 'settings' | null;
   onClose: () => void;
   root: TrackerRootState;
   workspace: WorkspaceData;
+  activeGmail: GmailAccountProfile;
   alerts: NotificationAlert[];
   onNavigateTab: (tab: MainTab) => void;
   onUpdateUserName: (name: string) => void;
@@ -41,6 +49,7 @@ interface HeaderModalsProps {
   onExportCsv: () => void;
   onResetWorkspace: () => void;
   onReopenOnboarding: () => void;
+  onLogoutGmail: () => void;
 }
 
 export function HeaderModals({
@@ -48,6 +57,7 @@ export function HeaderModals({
   onClose,
   root,
   workspace,
+  activeGmail,
   alerts,
   onNavigateTab,
   onUpdateUserName,
@@ -62,6 +72,7 @@ export function HeaderModals({
   onExportCsv,
   onResetWorkspace,
   onReopenOnboarding,
+  onLogoutGmail,
 }: HeaderModalsProps) {
   const [nameInput, setNameInput] = useState(root.userName);
   const [newWsInput, setNewWsInput] = useState('');
@@ -116,6 +127,28 @@ export function HeaderModals({
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 flex items-center gap-3">
+              {activeGmail.avatarUrl ? (
+                <img
+                  src={activeGmail.avatarUrl}
+                  alt={activeGmail.name}
+                  className="w-10 h-10 rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
+                  {(activeGmail.name?.[0] || activeGmail.email[0] || 'U').toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                  {activeGmail.name}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {activeGmail.email}
+                </p>
+              </div>
             </div>
 
             <div className="space-y-1">
@@ -174,6 +207,17 @@ export function HeaderModals({
             >
               <Download className="w-4 h-4" />
               <span>Cadangkan Data (JSON)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onLogoutGmail();
+              }}
+              className="w-full min-h-[42px] px-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-xs font-semibold text-rose-600 dark:text-rose-400 inline-flex items-center justify-center gap-2"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Keluar (Logout)</span>
             </button>
           </div>
         </div>
@@ -372,6 +416,42 @@ export function HeaderModals({
 
           {activeModal === 'settings' && (
             <div className="space-y-4">
+              {/* Akun Google / Gmail Terhubung */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  {activeGmail.avatarUrl ? (
+                    <img
+                      src={activeGmail.avatarUrl}
+                      alt={activeGmail.name}
+                      className="w-10 h-10 rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
+                      {(activeGmail.name?.[0] || activeGmail.email[0] || 'U').toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {activeGmail.name}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {activeGmail.email}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onLogoutGmail();
+                  }}
+                  className="min-h-[36px] px-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-600 dark:text-rose-400 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Keluar</span>
+                </button>
+              </div>
+
               {/* Nama Pengguna */}
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">

@@ -5,6 +5,7 @@ import {
   CommunityPost,
   CreditCardAccount,
   DebtRecord,
+  GmailAccountProfile,
   HouseholdMember,
   InvestmentHolding,
   PhysicalAsset,
@@ -16,11 +17,24 @@ import {
 } from '../types/tracker';
 import { formatRupiah, getCurrentTimeHM, getTodayYMD, toMonthKey } from '../utils/format';
 
-export const STORAGE_KEY = 'kuang_personal_finance_v1';
+export const GMAIL_ACCOUNTS_KEY = 'kuang_gmail_accounts_v1';
+export const ACTIVE_GMAIL_KEY = 'kuang_active_gmail_v1';
+export const USER_DATA_PREFIX = 'kuang_user_data_';
 
-function createInitialRootState(): TrackerRootState {
+export function normalizeGmail(email: string): string {
+  const trimmed = email.trim().toLowerCase();
+  if (!trimmed) return '';
+  if (!trimmed.includes('@')) return `${trimmed}@gmail.com`;
+  return trimmed;
+}
+
+export function getUserStorageKey(email: string): string {
+  return `${USER_DATA_PREFIX}${normalizeGmail(email)}`;
+}
+
+function createInitialRootState(userName = 'Teman Hemat'): TrackerRootState {
   return {
-    userName: 'Teman Hemat',
+    userName,
     darkMode: false,
     simpleMode: false,
     activeWorkspaceId: 'ws_personal',
@@ -28,7 +42,11 @@ function createInitialRootState(): TrackerRootState {
   };
 }
 
-function normalizeWorkspace(ws: Partial<WorkspaceData> | null | undefined, fallbackId: string, fallbackName: string): WorkspaceData {
+function normalizeWorkspace(
+  ws: Partial<WorkspaceData> | null | undefined,
+  fallbackId: string,
+  fallbackName: string,
+): WorkspaceData {
   const empty = createEmptyWorkspace(fallbackId, fallbackName);
   if (!ws || typeof ws !== 'object') return empty;
   return {
@@ -44,7 +62,8 @@ function normalizeWorkspace(ws: Partial<WorkspaceData> | null | undefined, fallb
     physicalAssets: Array.isArray(ws.physicalAssets) ? ws.physicalAssets : [],
     creditCards: Array.isArray(ws.creditCards) ? ws.creditCards : [],
     debts: Array.isArray(ws.debts) ? ws.debts : [],
-    includeDebtInNetWorth: typeof ws.includeDebtInNetWorth === 'boolean' ? ws.includeDebtInNetWorth : true,
+    includeDebtInNetWorth:
+      typeof ws.includeDebtInNetWorth === 'boolean' ? ws.includeDebtInNetWorth : true,
     onboardingDismissed: Boolean(ws.onboardingDismissed),
     onboardingManualSteps: Array.isArray(ws.onboardingManualSteps) ? ws.onboardingManualSteps : [],
     roadmapManualSteps: Array.isArray(ws.roadmapManualSteps) ? ws.roadmapManualSteps : [],
@@ -63,10 +82,43 @@ function normalizeWorkspace(ws: Partial<WorkspaceData> | null | undefined, fallb
   };
 }
 
-function loadFromLocalStorage(): TrackerRootState {
+function loadSavedGmailAccounts(): GmailAccountProfile[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialRootState();
+    const raw = window.localStorage.getItem(GMAIL_ACCOUNTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((a) => a && typeof a.email === 'string' && a.email.includes('@'))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveGmailAccounts(accounts: GmailAccountProfile[]): void {
+  try {
+    window.localStorage.setItem(GMAIL_ACCOUNTS_KEY, JSON.stringify(accounts));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function loadActiveGmailSession(): GmailAccountProfile | null {
+  try {
+    const email = window.localStorage.getItem(ACTIVE_GMAIL_KEY);
+    if (!email) return null;
+    const norm = normalizeGmail(email);
+    const list = loadSavedGmailAccounts();
+    return list.find((a) => a.email === norm) || null;
+  } catch {
+    return null;
+  }
+}
+
+function loadUserRootFromStorage(email: string, fallbackName: string): TrackerRootState {
+  try {
+    const raw = window.localStorage.getItem(getUserStorageKey(email));
+    if (!raw) return createInitialRootState(fallbackName);
     const parsed = JSON.parse(raw) as Partial<TrackerRootState>;
     const workspaces =
       Array.isArray(parsed.workspaces) && parsed.workspaces.length > 0
@@ -78,14 +130,14 @@ function loadFromLocalStorage(): TrackerRootState {
       ? (parsed.activeWorkspaceId as string)
       : workspaces[0].id;
     return {
-      userName: (parsed.userName || 'Teman Hemat').slice(0, 60),
+      userName: (parsed.userName || fallbackName).slice(0, 60),
       darkMode: Boolean(parsed.darkMode),
       simpleMode: Boolean(parsed.simpleMode),
       activeWorkspaceId: activeId,
       workspaces,
     };
   } catch {
-    return createInitialRootState();
+    return createInitialRootState(fallbackName);
   }
 }
 
@@ -96,17 +148,33 @@ function applyTxToWallets(
 ): WalletAccount[] {
   return wallets.map((w) => {
     if (tx.type === 'expense' && w.id === tx.walletId) {
-      return { ...w, balance: w.balance - tx.amount * direction, updatedAt: new Date().toISOString() };
+      return {
+        ...w,
+        balance: w.balance - tx.amount * direction,
+        updatedAt: new Date().toISOString(),
+      };
     }
     if (tx.type === 'income' && w.id === tx.walletId) {
-      return { ...w, balance: w.balance + tx.amount * direction, updatedAt: new Date().toISOString() };
+      return {
+        ...w,
+        balance: w.balance + tx.amount * direction,
+        updatedAt: new Date().toISOString(),
+      };
     }
     if (tx.type === 'transfer') {
       if (w.id === tx.walletId) {
-        return { ...w, balance: w.balance - tx.amount * direction, updatedAt: new Date().toISOString() };
+        return {
+          ...w,
+          balance: w.balance - tx.amount * direction,
+          updatedAt: new Date().toISOString(),
+        };
       }
       if (tx.toWalletId && w.id === tx.toWalletId) {
-        return { ...w, balance: w.balance + tx.amount * direction, updatedAt: new Date().toISOString() };
+        return {
+          ...w,
+          balance: w.balance + tx.amount * direction,
+          updatedAt: new Date().toISOString(),
+        };
       }
     }
     return w;
@@ -121,21 +189,104 @@ export interface NotificationAlert {
 }
 
 export function useTrackerStore() {
-  const [root, setRoot] = useState<TrackerRootState>(() => loadFromLocalStorage());
+  const [savedGmails, setSavedGmails] = useState<GmailAccountProfile[]>(() =>
+    loadSavedGmailAccounts(),
+  );
+  const [activeGmail, setActiveGmail] = useState<GmailAccountProfile | null>(() =>
+    loadActiveGmailSession(),
+  );
+  const [root, setRoot] = useState<TrackerRootState>(() => {
+    const active = loadActiveGmailSession();
+    return active
+      ? loadUserRootFromStorage(active.email, active.name)
+      : createInitialRootState('Teman Hemat');
+  });
+
   const rootRef = useRef(root);
   rootRef.current = root;
+  const activeGmailRef = useRef(activeGmail);
+  activeGmailRef.current = activeGmail;
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', root.darkMode);
   }, [root.darkMode]);
 
   useEffect(() => {
+    if (!activeGmail) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(root));
+      window.localStorage.setItem(getUserStorageKey(activeGmail.email), JSON.stringify(root));
     } catch {
       // Ignore storage quota errors gracefully
     }
-  }, [root]);
+  }, [activeGmail, root]);
+
+  const loginWithGmail = useCallback(
+    (emailInput: string, nameInput?: string, avatarUrl?: string) => {
+      const email = normalizeGmail(emailInput);
+      if (!email || !email.endsWith('@gmail.com')) {
+        return { ok: false, error: 'Gunakan alamat email @gmail.com yang valid.' };
+      }
+
+      const existing = loadSavedGmailAccounts();
+      const matched = existing.find((a) => a.email === email);
+      const displayName =
+        (nameInput && nameInput.trim()) ||
+        matched?.name ||
+        email
+          .split('@')[0]
+          .replace(/[._-]+/g, ' ')
+          .replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+      const profile: GmailAccountProfile = {
+        email,
+        name: displayName.slice(0, 60),
+        avatarUrl: avatarUrl || matched?.avatarUrl,
+        lastLoginAt: new Date().toISOString(),
+      };
+
+      const updatedList = [profile, ...existing.filter((a) => a.email !== email)];
+      saveGmailAccounts(updatedList);
+      setSavedGmails(updatedList);
+
+      try {
+        window.localStorage.setItem(ACTIVE_GMAIL_KEY, email);
+      } catch {
+        // Ignore
+      }
+
+      const loadedRoot = loadUserRootFromStorage(email, profile.name);
+      if (nameInput && nameInput.trim()) {
+        loadedRoot.userName = profile.name;
+      }
+      setActiveGmail(profile);
+      setRoot(loadedRoot);
+      try {
+        window.localStorage.setItem(getUserStorageKey(email), JSON.stringify(loadedRoot));
+      } catch {
+        // Ignore
+      }
+      return { ok: true };
+    },
+    [],
+  );
+
+  const logoutGmail = useCallback(() => {
+    try {
+      window.localStorage.removeItem(ACTIVE_GMAIL_KEY);
+    } catch {
+      // Ignore
+    }
+    setSavedGmails(loadSavedGmailAccounts());
+    setActiveGmail(null);
+    setRoot(createInitialRootState('Teman Hemat'));
+  }, []);
+
+  const removeSavedGmail = useCallback((email: string) => {
+    const norm = normalizeGmail(email);
+    const updated = loadSavedGmailAccounts().filter((a) => a.email !== norm);
+    saveGmailAccounts(updated);
+    setSavedGmails(updated);
+  }, []);
 
   const workspace = useMemo(
     () => root.workspaces.find((w) => w.id === root.activeWorkspaceId) || root.workspaces[0],
@@ -151,7 +302,6 @@ export function useTrackerStore() {
     }));
   }, []);
 
-  // Global App Preferences & Workspace Switcher
   const toggleDarkMode = useCallback(() => {
     setRoot((prev) => ({ ...prev, darkMode: !prev.darkMode }));
   }, []);
@@ -164,6 +314,14 @@ export function useTrackerStore() {
     const clean = name.trim().slice(0, 60);
     if (!clean) return;
     setRoot((prev) => ({ ...prev, userName: clean }));
+    if (activeGmailRef.current) {
+      const email = activeGmailRef.current.email;
+      const updatedProfile: GmailAccountProfile = { ...activeGmailRef.current, name: clean };
+      setActiveGmail(updatedProfile);
+      const list = loadSavedGmailAccounts().map((a) => (a.email === email ? updatedProfile : a));
+      saveGmailAccounts(list);
+      setSavedGmails(list);
+    }
   }, []);
 
   const switchWorkspace = useCallback((workspaceId: string) => {
@@ -212,7 +370,10 @@ export function useTrackerStore() {
   );
 
   const updateWallet = useCallback(
-    (walletId: string, updates: Partial<Pick<WalletAccount, 'name' | 'institution' | 'group' | 'balance'>>) => {
+    (
+      walletId: string,
+      updates: Partial<Pick<WalletAccount, 'name' | 'institution' | 'group' | 'balance'>>,
+    ) => {
       const now = new Date().toISOString();
       updateActiveWorkspace((ws) => {
         if (ws.walletEditLocked) return ws;
@@ -601,9 +762,12 @@ export function useTrackerStore() {
     [updateActiveWorkspace],
   );
 
-  const dismissOnboarding = useCallback((dismissed: boolean) => {
-    updateActiveWorkspace((ws) => ({ ...ws, onboardingDismissed: dismissed }));
-  }, [updateActiveWorkspace]);
+  const dismissOnboarding = useCallback(
+    (dismissed: boolean) => {
+      updateActiveWorkspace((ws) => ({ ...ws, onboardingDismissed: dismissed }));
+    },
+    [updateActiveWorkspace],
+  );
 
   const toggleRoadmapStep = useCallback(
     (stepId: string) => {
@@ -657,7 +821,8 @@ export function useTrackerStore() {
         channel,
         author: rootRef.current.userName || 'Teman Hemat',
         level: userLevel,
-        badgeTitle: userLevel >= 5 ? 'Ahli Anggaran' : userLevel >= 2 ? 'Petani Hemat' : 'Pemula Cermat',
+        badgeTitle:
+          userLevel >= 5 ? 'Ahli Anggaran' : userLevel >= 2 ? 'Petani Hemat' : 'Pemula Cermat',
         content: clean,
         createdAt: 'Baru saja',
         likes: 0,
@@ -738,7 +903,9 @@ export function useTrackerStore() {
     (memberId: string) => {
       updateActiveWorkspace((ws) => ({
         ...ws,
-        householdMembers: ws.householdMembers.filter((m) => m.id !== memberId || m.role === 'Pemilik'),
+        householdMembers: ws.householdMembers.filter(
+          (m) => m.id !== memberId || m.role === 'Pemilik',
+        ),
       }));
     },
     [updateActiveWorkspace],
@@ -749,6 +916,7 @@ export function useTrackerStore() {
     const payload = {
       app: 'Personal Finance Tracker',
       version: 1,
+      gmailEmail: activeGmailRef.current?.email || '',
       exportedAt: new Date().toISOString(),
       root: rootRef.current,
     };
@@ -756,7 +924,7 @@ export function useTrackerStore() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `catatan-keuangan-backup-${getTodayYMD()}.json`;
+    a.download = `catatan-keuangan-${activeGmailRef.current?.email || 'backup'}-${getTodayYMD()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -774,7 +942,7 @@ export function useTrackerStore() {
         normalizeWorkspace(w, w?.id || `ws_${idx + 1}`, w?.name || `Ruang ${idx + 1}`),
       );
       setRoot({
-        userName: (incoming.userName || 'Teman Hemat').slice(0, 60),
+        userName: (incoming.userName || activeGmailRef.current?.name || 'Teman Hemat').slice(0, 60),
         darkMode: Boolean(incoming.darkMode),
         simpleMode: Boolean(incoming.simpleMode),
         activeWorkspaceId: normalizedWorkspaces.some((w) => w.id === incoming.activeWorkspaceId)
@@ -789,12 +957,17 @@ export function useTrackerStore() {
   }, []);
 
   const exportTransactionsCsv = useCallback(() => {
-    const ws = rootRef.current.workspaces.find((w) => w.id === rootRef.current.activeWorkspaceId) || rootRef.current.workspaces[0];
+    const ws =
+      rootRef.current.workspaces.find((w) => w.id === rootRef.current.activeWorkspaceId) ||
+      rootRef.current.workspaces[0];
     const header = ['Tanggal', 'Jam', 'Tipe', 'Judul', 'Kategori', 'Rekening', 'Nominal', 'Catatan'];
     const rows = ws.transactions.map((t) => {
-      const cat = DEFAULT_CATEGORIES.find((c) => c.id === t.categoryId)?.name || (t.type === 'transfer' ? 'Transfer' : 'Lainnya');
+      const cat =
+        DEFAULT_CATEGORIES.find((c) => c.id === t.categoryId)?.name ||
+        (t.type === 'transfer' ? 'Transfer' : 'Lainnya');
       const wal = ws.wallets.find((w) => w.id === t.walletId)?.name || '-';
-      const tipe = t.type === 'income' ? 'Pemasukan' : t.type === 'expense' ? 'Pengeluaran' : 'Transfer';
+      const tipe =
+        t.type === 'income' ? 'Pemasukan' : t.type === 'expense' ? 'Pengeluaran' : 'Transfer';
       return [t.date, t.time, tipe, t.title, cat, wal, String(t.amount), t.notes || '']
         .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
         .join(',');
@@ -819,7 +992,10 @@ export function useTrackerStore() {
   const derived = useMemo(() => {
     const totalWalletBalance = workspace.wallets.reduce((sum, w) => sum + w.balance, 0);
     const totalInvestmentValue = workspace.investments.reduce((sum, i) => sum + i.currentValue, 0);
-    const totalPhysicalAssets = workspace.physicalAssets.reduce((sum, a) => sum + a.estimatedValue, 0);
+    const totalPhysicalAssets = workspace.physicalAssets.reduce(
+      (sum, a) => sum + a.estimatedValue,
+      0,
+    );
     const totalCreditCardDebt = workspace.creditCards.reduce((sum, c) => sum + c.currentUsage, 0);
     const totalActiveDebt = workspace.debts
       .filter((d) => d.kind === 'debt')
@@ -828,13 +1004,13 @@ export function useTrackerStore() {
       .filter((d) => d.kind === 'receivable')
       .reduce((sum, d) => sum + d.remainingAmount, 0);
 
-    const grossAssets = totalWalletBalance + totalInvestmentValue + totalPhysicalAssets + totalReceivables;
+    const grossAssets =
+      totalWalletBalance + totalInvestmentValue + totalPhysicalAssets + totalReceivables;
     const totalLiabilities = totalActiveDebt + totalCreditCardDebt;
     const netWorth = workspace.includeDebtInNetWorth
       ? grossAssets - totalLiabilities
       : grossAssets - totalCreditCardDebt;
 
-    // Gamified level derived cleanly from user activity
     const xp =
       workspace.transactions.length * 20 +
       workspace.wallets.length * 30 +
@@ -844,14 +1020,17 @@ export function useTrackerStore() {
       workspace.challengeCoins;
     const userLevel = Math.max(1, Math.floor(xp / 120) + 1);
 
-    // Onboarding progress (4 steps)
+    // Onboarding progress (4 steps):
+    // 1. Catat transaksi pertama
+    // 2. Siram bibit: catat lagi besok
+    // 3. Atur dompet & saldo
+    // 4. Coba scan struk pakai AI
     const step1Done = workspace.transactions.length > 0;
     const step2Done = workspace.onboardingManualSteps.includes('seed_tomorrow');
     const step3Done = workspace.wallets.length > 0;
-    const step4Done = workspace.onboardingManualSteps.includes('quick_guide');
+    const step4Done = workspace.onboardingManualSteps.includes('ai_scan');
     const onboardingDoneCount = [step1Done, step2Done, step3Done, step4Done].filter(Boolean).length;
 
-    // Notifications derived from live budgets, credit card due dates, and empty setup
     const now = new Date();
     const currentYM = toMonthKey(now.getFullYear(), now.getMonth());
     const alerts: NotificationAlert[] = [];
@@ -860,7 +1039,8 @@ export function useTrackerStore() {
       alerts.push({
         id: 'notif_no_wallet',
         title: 'Tambahkan rekening pertamamu',
-        description: 'Buka menu Profil → Rekening untuk mencatat saldo bank, e-wallet, atau tunai.',
+        description:
+          'Buka menu Profil → Rekening untuk mencatat saldo bank, e-wallet, atau tunai.',
         severity: 'info',
       });
     }
@@ -927,6 +1107,11 @@ export function useTrackerStore() {
   }, [workspace]);
 
   return {
+    savedGmails,
+    activeGmail,
+    loginWithGmail,
+    logoutGmail,
+    removeSavedGmail,
     root,
     workspace,
     categories: DEFAULT_CATEGORIES,
