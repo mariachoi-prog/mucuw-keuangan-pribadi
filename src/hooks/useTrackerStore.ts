@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createEmptyWorkspace, DEFAULT_CATEGORIES, STARTER_COMMUNITY_POSTS } from '../data/defaults';
 import {
+  createEmptyWorkspace,
+  DEFAULT_CATEGORIES,
+  STARTER_COMMUNITY_POSTS,
+  STARTER_FEATURE_REQUESTS,
+} from '../data/defaults';
+import {
+  AutoDepositRule,
   BudgetLimit,
   CommunityPost,
   CreditCardAccount,
   DebtRecord,
+  FeatureVoteItem,
   GmailAccountProfile,
   HouseholdMember,
   InvestmentHolding,
@@ -58,6 +65,7 @@ function normalizeWorkspace(
     transactions: Array.isArray(ws.transactions) ? ws.transactions : [],
     budgets: Array.isArray(ws.budgets) ? ws.budgets : [],
     goals: Array.isArray(ws.goals) ? ws.goals : [],
+    autoDeposits: Array.isArray(ws.autoDeposits) ? ws.autoDeposits : [],
     investments: Array.isArray(ws.investments) ? ws.investments : [],
     physicalAssets: Array.isArray(ws.physicalAssets) ? ws.physicalAssets : [],
     creditCards: Array.isArray(ws.creditCards) ? ws.creditCards : [],
@@ -75,10 +83,62 @@ function normalizeWorkspace(
       Array.isArray(ws.communityPosts) && ws.communityPosts.length > 0
         ? ws.communityPosts
         : STARTER_COMMUNITY_POSTS,
+    featureRequests:
+      Array.isArray(ws.featureRequests) && ws.featureRequests.length > 0
+        ? ws.featureRequests
+        : STARTER_FEATURE_REQUESTS,
     householdMembers:
       Array.isArray(ws.householdMembers) && ws.householdMembers.length > 0
         ? ws.householdMembers
         : empty.householdMembers,
+    activeMemberName:
+      typeof ws.activeMemberName === 'string' && ws.activeMemberName.trim()
+        ? ws.activeMemberName
+        : empty.householdMembers[0]?.name || 'Kamu',
+  };
+}
+
+function processDueAutoDeposits(ws: WorkspaceData): WorkspaceData {
+  if (!ws.autoDeposits || ws.autoDeposits.length === 0) return ws;
+  const now = new Date();
+  const currentYM = toMonthKey(now.getFullYear(), now.getMonth());
+  const todayDay = now.getDate();
+
+  let changed = false;
+  let nextWallets = ws.wallets;
+  let nextTxs = ws.transactions;
+
+  const nextRules = ws.autoDeposits.map((rule) => {
+    if (!rule.enabled || rule.amount <= 0) return rule;
+    if (rule.lastProcessedMonth === currentYM) return rule;
+    if (todayDay < rule.dayOfMonth) return rule;
+    const targetWallet = nextWallets.find((w) => w.id === rule.walletId);
+    if (!targetWallet) return rule;
+
+    changed = true;
+    const tx: TransactionItem = {
+      id: `tx_auto_${rule.id}_${currentYM}`,
+      type: 'income',
+      amount: rule.amount,
+      title: `${rule.title} (Otomatis)`,
+      categoryId: rule.categoryId || 'cat_salary',
+      walletId: rule.walletId,
+      date: `${currentYM}-${String(rule.dayOfMonth).padStart(2, '0')}`,
+      time: '08:00',
+      notes: `Auto-Deposit rutin setiap tanggal ${rule.dayOfMonth}`,
+      recordedBy: 'Auto-Deposit',
+    };
+    nextWallets = applyTxToWallets(nextWallets, tx, 1);
+    nextTxs = [tx, ...nextTxs];
+    return { ...rule, lastProcessedMonth: currentYM };
+  });
+
+  if (!changed) return ws;
+  return {
+    ...ws,
+    wallets: nextWallets,
+    transactions: nextTxs,
+    autoDeposits: nextRules,
   };
 }
 
@@ -210,6 +270,20 @@ export function useTrackerStore() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', root.darkMode);
   }, [root.darkMode]);
+
+  useEffect(() => {
+    if (!activeGmail) return;
+    // Process any due Auto-Deposit rules when session/workspace becomes active
+    setRoot((prev) => {
+      let anyChanged = false;
+      const updated = prev.workspaces.map((ws) => {
+        const nextWs = processDueAutoDeposits(ws);
+        if (nextWs !== ws) anyChanged = true;
+        return nextWs;
+      });
+      return anyChanged ? { ...prev, workspaces: updated } : prev;
+    });
+  }, [activeGmail]);
 
   useEffect(() => {
     if (!activeGmail) return;
@@ -430,8 +504,14 @@ export function useTrackerStore() {
   // Transactions
   const addTransaction = useCallback(
     (input: Omit<TransactionItem, 'id'>) => {
+      const recorder =
+        input.recordedBy ||
+        workspace.activeMemberName ||
+        rootRef.current.userName ||
+        'Kamu';
       const newTx: TransactionItem = {
         ...input,
+        recordedBy: recorder,
         id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       };
       updateActiveWorkspace((ws) => ({
@@ -441,24 +521,31 @@ export function useTrackerStore() {
       }));
       return newTx;
     },
-    [updateActiveWorkspace],
+    [updateActiveWorkspace, workspace.activeMemberName],
   );
 
   const updateTransaction = useCallback(
     (updated: TransactionItem) => {
+      const editor =
+        workspace.activeMemberName || rootRef.current.userName || 'Kamu';
       updateActiveWorkspace((ws) => {
         const oldTx = ws.transactions.find((t) => t.id === updated.id);
         let nextWallets = ws.wallets;
         if (oldTx) nextWallets = applyTxToWallets(nextWallets, oldTx, -1);
-        nextWallets = applyTxToWallets(nextWallets, updated, 1);
+        const withMeta: TransactionItem = {
+          ...updated,
+          recordedBy: oldTx?.recordedBy || updated.recordedBy || editor,
+          updatedBy: editor,
+        };
+        nextWallets = applyTxToWallets(nextWallets, withMeta, 1);
         return {
           ...ws,
           wallets: nextWallets,
-          transactions: ws.transactions.map((t) => (t.id === updated.id ? updated : t)),
+          transactions: ws.transactions.map((t) => (t.id === updated.id ? withMeta : t)),
         };
       });
     },
-    [updateActiveWorkspace],
+    [updateActiveWorkspace, workspace.activeMemberName],
   );
 
   const deleteTransaction = useCallback(
@@ -558,6 +645,77 @@ export function useTrackerStore() {
   const deleteGoal = useCallback(
     (goalId: string) => {
       updateActiveWorkspace((ws) => ({ ...ws, goals: ws.goals.filter((g) => g.id !== goalId) }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  // Auto-Deposit Income Rules
+  const addAutoDeposit = useCallback(
+    (input: Omit<AutoDepositRule, 'id' | 'lastProcessedMonth'>) => {
+      const created: AutoDepositRule = {
+        ...input,
+        id: `auto_${Date.now()}`,
+      };
+      updateActiveWorkspace((ws) => processDueAutoDeposits({
+        ...ws,
+        autoDeposits: [...ws.autoDeposits, created],
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  const toggleAutoDeposit = useCallback(
+    (ruleId: string) => {
+      updateActiveWorkspace((ws) =>
+        processDueAutoDeposits({
+          ...ws,
+          autoDeposits: ws.autoDeposits.map((r) =>
+            r.id === ruleId ? { ...r, enabled: !r.enabled } : r,
+          ),
+        }),
+      );
+    },
+    [updateActiveWorkspace],
+  );
+
+  const deleteAutoDeposit = useCallback(
+    (ruleId: string) => {
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        autoDeposits: ws.autoDeposits.filter((r) => r.id !== ruleId),
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  const runAutoDepositNow = useCallback(
+    (ruleId: string) => {
+      const now = new Date();
+      const currentYM = toMonthKey(now.getFullYear(), now.getMonth());
+      updateActiveWorkspace((ws) => {
+        const rule = ws.autoDeposits.find((r) => r.id === ruleId);
+        if (!rule || rule.amount <= 0) return ws;
+        const tx: TransactionItem = {
+          id: `tx_auto_now_${Date.now()}`,
+          type: 'income',
+          amount: rule.amount,
+          title: `${rule.title} (Auto-Deposit)`,
+          categoryId: rule.categoryId || 'cat_salary',
+          walletId: rule.walletId,
+          date: getTodayYMD(),
+          time: getCurrentTimeHM(),
+          notes: `Pemasukan rutin otomatis (tgl ${rule.dayOfMonth})`,
+          recordedBy: 'Auto-Deposit',
+        };
+        return {
+          ...ws,
+          wallets: applyTxToWallets(ws.wallets, tx, 1),
+          transactions: [tx, ...ws.transactions],
+          autoDeposits: ws.autoDeposits.map((r) =>
+            r.id === ruleId ? { ...r, lastProcessedMonth: currentYM } : r,
+          ),
+        };
+      });
     },
     [updateActiveWorkspace],
   );
@@ -883,7 +1041,46 @@ export function useTrackerStore() {
     [updateActiveWorkspace],
   );
 
-  // Household Members
+  // Community Feature Requests Voting
+  const toggleFeatureVote = useCallback(
+    (featureId: string) => {
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        featureRequests: ws.featureRequests.map((f) =>
+          f.id === featureId
+            ? {
+                ...f,
+                votedByMe: !f.votedByMe,
+                votes: f.votedByMe ? Math.max(0, f.votes - 1) : f.votes + 1,
+              }
+            : f,
+        ),
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  const addFeatureRequest = useCallback(
+    (title: string, description: string) => {
+      const cleanTitle = title.trim();
+      if (!cleanTitle) return;
+      const created: FeatureVoteItem = {
+        id: `feat_${Date.now()}`,
+        title: cleanTitle.slice(0, 80),
+        description: description.trim().slice(0, 200) || 'Usulan fitur dari komunitas.',
+        author: rootRef.current.userName || 'Teman Hemat',
+        votes: 1,
+        votedByMe: true,
+      };
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        featureRequests: [created, ...ws.featureRequests],
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  // Household Members (Unlimited)
   const addHouseholdMember = useCallback(
     (name: string, role: HouseholdMember['role'], email?: string) => {
       const clean = name.trim();
@@ -901,11 +1098,30 @@ export function useTrackerStore() {
 
   const removeHouseholdMember = useCallback(
     (memberId: string) => {
+      updateActiveWorkspace((ws) => {
+        const target = ws.householdMembers.find((m) => m.id === memberId);
+        const filtered = ws.householdMembers.filter(
+          (m) => m.id !== memberId || m.role === 'Pemilik',
+        );
+        const nextActive =
+          target && ws.activeMemberName === target.name
+            ? filtered[0]?.name || 'Kamu'
+            : ws.activeMemberName;
+        return {
+          ...ws,
+          householdMembers: filtered,
+          activeMemberName: nextActive,
+        };
+      });
+    },
+    [updateActiveWorkspace],
+  );
+
+  const setActiveMemberName = useCallback(
+    (memberName: string) => {
       updateActiveWorkspace((ws) => ({
         ...ws,
-        householdMembers: ws.householdMembers.filter(
-          (m) => m.id !== memberId || m.role === 'Pemilik',
-        ),
+        activeMemberName: memberName.trim() || 'Kamu',
       }));
     },
     [updateActiveWorkspace],
@@ -960,7 +1176,18 @@ export function useTrackerStore() {
     const ws =
       rootRef.current.workspaces.find((w) => w.id === rootRef.current.activeWorkspaceId) ||
       rootRef.current.workspaces[0];
-    const header = ['Tanggal', 'Jam', 'Tipe', 'Judul', 'Kategori', 'Rekening', 'Nominal', 'Catatan'];
+    const header = [
+      'Tanggal',
+      'Jam',
+      'Tipe',
+      'Judul',
+      'Kategori',
+      'Rekening',
+      'Nominal',
+      'Rincian Item',
+      'Dicatat Oleh',
+      'Catatan',
+    ];
     const rows = ws.transactions.map((t) => {
       const cat =
         DEFAULT_CATEGORIES.find((c) => c.id === t.categoryId)?.name ||
@@ -968,11 +1195,26 @@ export function useTrackerStore() {
       const wal = ws.wallets.find((w) => w.id === t.walletId)?.name || '-';
       const tipe =
         t.type === 'income' ? 'Pemasukan' : t.type === 'expense' ? 'Pengeluaran' : 'Transfer';
-      return [t.date, t.time, tipe, t.title, cat, wal, String(t.amount), t.notes || '']
+      const itemsText =
+        t.items && t.items.length > 0
+          ? t.items.map((it) => `${it.name} (${it.qty || 1}x Rp${it.price})`).join('; ')
+          : '';
+      return [
+        t.date,
+        t.time,
+        tipe,
+        t.title,
+        cat,
+        wal,
+        String(t.amount),
+        itemsText,
+        t.recordedBy || '-',
+        t.notes || '',
+      ]
         .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
         .join(',');
     });
-    const csv = [header.join(','), ...rows].join('\n');
+    const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1133,6 +1375,10 @@ export function useTrackerStore() {
     addGoal,
     topUpGoal,
     deleteGoal,
+    addAutoDeposit,
+    toggleAutoDeposit,
+    deleteAutoDeposit,
+    runAutoDepositNow,
     addInvestment,
     updateInvestmentValue,
     deleteInvestment,
@@ -1154,8 +1400,11 @@ export function useTrackerStore() {
     addCommunityPost,
     togglePostLike,
     addPostComment,
+    toggleFeatureVote,
+    addFeatureRequest,
     addHouseholdMember,
     removeHouseholdMember,
+    setActiveMemberName,
     exportBackupJson,
     importBackupJson,
     exportTransactionsCsv,

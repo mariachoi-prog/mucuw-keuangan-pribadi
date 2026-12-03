@@ -4,6 +4,7 @@ import {
   HeartPulse,
   LayoutGrid,
   MessageCircle,
+  Mic,
   Plus,
   ReceiptText,
   Target,
@@ -11,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
+import catMascotImg from '../assets/images/cat_roadmap_mascot_1796112632626.jpg';
 import { MainTab } from '../types/tracker';
 
 interface BottomNavProps {
@@ -18,6 +20,8 @@ interface BottomNavProps {
   onSelectTab: (tab: MainTab) => void;
   onOpenQuickAdd: () => void;
   onOpenAiScan: () => void;
+  onOpenVoiceInput: () => void;
+  onOpenAiAssistant: () => void;
 }
 
 const NAV_ITEMS: { id: MainTab; label: string; icon: typeof LayoutGrid }[] = [
@@ -34,6 +38,8 @@ export function BottomNav({
   onSelectTab,
   onOpenQuickAdd,
   onOpenAiScan,
+  onOpenVoiceInput,
+  onOpenAiAssistant,
 }: BottomNavProps) {
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
 
@@ -50,12 +56,23 @@ export function BottomNav({
               type="button"
               onClick={() => {
                 setFabMenuOpen(false);
+                onOpenVoiceInput();
+              }}
+              className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 shadow-lg text-xs font-bold text-indigo-700 dark:text-indigo-300 inline-flex items-center gap-2 hover:bg-indigo-50 dark:hover:bg-slate-800"
+            >
+              <Mic className="w-4 h-4" />
+              <span>Input Suara / Chat Kilat AI</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFabMenuOpen(false);
                 onOpenAiScan();
               }}
               className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 shadow-lg text-xs font-bold text-blue-700 dark:text-blue-300 inline-flex items-center gap-2 hover:bg-blue-50 dark:hover:bg-slate-800"
             >
               <Camera className="w-4 h-4" />
-              <span>Scan Struk / Bukti Bayar (AI)</span>
+              <span>Scan Struk / QRIS (AI)</span>
             </button>
             <button
               type="button"
@@ -72,11 +89,33 @@ export function BottomNav({
         </>
       )}
 
-      {/* Floating Action Button (FAB) */}
+      {/* Bottom-Left Floating AI Assistant Button ("Tanya AI Keuangan") */}
+      <button
+        type="button"
+        onClick={() => {
+          setFabMenuOpen(false);
+          onOpenAiAssistant();
+        }}
+        aria-label="Tanya AI Keuangan"
+        title="Tanya AI Keuangan"
+        className="fixed bottom-20 left-4 sm:left-8 z-40 h-14 px-2 sm:px-3.5 rounded-full bg-white dark:bg-slate-900 border-2 border-blue-500/80 dark:border-blue-400/70 hover:border-blue-600 shadow-lg shadow-blue-600/15 active:scale-95 flex items-center gap-2 transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:focus-visible:ring-blue-800"
+      >
+        <img
+          src={catMascotImg}
+          alt="Maskot Tanya AI Keuangan"
+          referrerPolicy="no-referrer"
+          className="w-9 h-9 rounded-full object-cover shrink-0 border border-blue-100 dark:border-slate-700"
+        />
+        <span className="hidden sm:inline text-xs font-bold text-slate-900 dark:text-white pr-1 whitespace-nowrap">
+          Tanya AI Keuangan
+        </span>
+      </button>
+
+      {/* Bottom-Right Floating Action Button (FAB) */}
       <button
         type="button"
         onClick={() => setFabMenuOpen((v) => !v)}
-        aria-label="Tambah transaksi atau scan struk"
+        aria-label="Tambah transaksi, scan struk, atau input suara"
         className="fixed bottom-20 right-4 sm:right-8 z-40 w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-lg shadow-blue-600/30 flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:focus-visible:ring-blue-800"
       >
         {fabMenuOpen ? (

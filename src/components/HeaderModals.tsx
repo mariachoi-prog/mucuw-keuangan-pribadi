@@ -44,6 +44,7 @@ interface HeaderModalsProps {
   onSelectWorkspace: (id: string) => void;
   onAddHouseholdMember: (name: string, role: HouseholdMember['role'], email?: string) => void;
   onRemoveHouseholdMember: (id: string) => void;
+  onSetActiveMemberName: (name: string) => void;
   onExportJson: () => void;
   onImportJson: (raw: string) => { ok: boolean; message: string };
   onExportCsv: () => void;
@@ -67,6 +68,7 @@ export function HeaderModals({
   onSelectWorkspace,
   onAddHouseholdMember,
   onRemoveHouseholdMember,
+  onSetActiveMemberName,
   onExportJson,
   onImportJson,
   onExportCsv,
@@ -282,30 +284,48 @@ export function HeaderModals({
           {activeModal === 'collab' && (
             <div className="space-y-4">
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Kelola anggota ruang kerja <strong>{workspace.name}</strong> untuk mencatat keuangan keluarga atau pasangan secara terpisah per ruang kerja.
+                Tambahkan anggota keluarga atau pasangan tanpa batas di ruang kerja <strong>{workspace.name}</strong>. Pilih siapa yang sedang aktif mencatat agar setiap transaksi tercatat jelas pembuatnya.
               </p>
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl">
-                {workspace.householdMembers.map((m) => (
-                  <div key={m.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900 dark:text-white">{m.name}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {m.role}
-                        {m.email ? ` · ${m.email}` : ''}
-                      </p>
+                {workspace.householdMembers.map((m) => {
+                  const isActiveRecorder = workspace.activeMemberName === m.name;
+                  return (
+                    <div key={m.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                          {m.name}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {m.role}
+                          {m.email ? ` · ${m.email}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onSetActiveMemberName(m.name)}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                            isActiveRecorder
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-950/40'
+                          }`}
+                        >
+                          {isActiveRecorder ? 'Pencatat Aktif' : 'Pilih Pencatat'}
+                        </button>
+                        {m.role !== 'Pemilik' && (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveHouseholdMember(m.id)}
+                            aria-label={`Hapus ${m.name}`}
+                            className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    {m.role !== 'Pemilik' && (
-                      <button
-                        type="button"
-                        onClick={() => onRemoveHouseholdMember(m.id)}
-                        aria-label={`Hapus ${m.name}`}
-                        className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 space-y-2.5">

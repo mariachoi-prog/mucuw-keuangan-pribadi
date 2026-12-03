@@ -1,4 +1,4 @@
-import { CategoryItem, CommunityPost, WorkspaceData } from '../types/tracker';
+import { CategoryItem, CommunityPost, FeatureVoteItem, WorkspaceData } from '../types/tracker';
 
 export const DEFAULT_CATEGORIES: CategoryItem[] = [
   {
@@ -196,6 +196,33 @@ export const STARTER_COMMUNITY_POSTS: CommunityPost[] = [
   },
 ];
 
+export const STARTER_FEATURE_REQUESTS: FeatureVoteItem[] = [
+  {
+    id: 'feat_1',
+    title: 'Pengingat Tagihan Listrik & Internet Otomatis',
+    description: 'Notifikasi H-3 sebelum tanggal jatuh tempo tagihan rutin bulanan.',
+    author: 'Raka Pratama',
+    votes: 34,
+    votedByMe: false,
+  },
+  {
+    id: 'feat_2',
+    title: 'Mode Split Bill dengan Teman via Scan Struk',
+    description: 'Bagi rata item struk makan bareng langsung dari hasil scan AI.',
+    author: 'Nadia Kusuma',
+    votes: 29,
+    votedByMe: false,
+  },
+  {
+    id: 'feat_3',
+    title: 'Grafik Tren Kekayaan Bersih Tahunan',
+    description: 'Lihat grafik pertumbuhan aset vs utang per bulan selama 12 bulan terakhir.',
+    author: 'Dimas Wijaya',
+    votes: 21,
+    votedByMe: false,
+  },
+];
+
 export function createEmptyWorkspace(id: string, name: string): WorkspaceData {
   return {
     id,
@@ -206,6 +233,7 @@ export function createEmptyWorkspace(id: string, name: string): WorkspaceData {
     transactions: [],
     budgets: [],
     goals: [],
+    autoDeposits: [],
     investments: [],
     physicalAssets: [],
     creditCards: [],
@@ -219,8 +247,10 @@ export function createEmptyWorkspace(id: string, name: string): WorkspaceData {
     challengeCheckIns: [],
     challengeCoins: 0,
     communityPosts: STARTER_COMMUNITY_POSTS,
+    featureRequests: STARTER_FEATURE_REQUESTS,
     householdMembers: [
       { id: 'mem_owner', name: 'Kamu', role: 'Pemilik' },
     ],
+    activeMemberName: 'Kamu',
   };
 }

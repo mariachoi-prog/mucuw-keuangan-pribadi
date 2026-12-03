@@ -1,14 +1,21 @@
 import {
   Camera,
   CheckCircle2,
+  ListPlus,
   Loader2,
   Plus,
   Sparkles,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { CategoryItem, TransactionItem, WalletAccount } from '../types/tracker';
+import {
+  CategoryItem,
+  ReceiptLineItem,
+  TransactionItem,
+  WalletAccount,
+} from '../types/tracker';
 import { formatRupiah, getCurrentTimeHM, getTodayYMD } from '../utils/format';
 
 interface AiScanResult {
@@ -18,6 +25,7 @@ interface AiScanResult {
   categoryId: string;
   date: string;
   time: string;
+  items?: ReceiptLineItem[];
   itemsSummary: string;
   detectedBankOrWallet: string;
 }
@@ -57,6 +65,7 @@ export function AiReceiptScannerModal({
   const [date, setDate] = useState(getTodayYMD());
   const [time, setTime] = useState(getCurrentTimeHM());
   const [notes, setNotes] = useState('');
+  const [items, setItems] = useState<ReceiptLineItem[]>([]);
   const [detectedBank, setDetectedBank] = useState('');
 
   // Quick wallet inline creator if user has 0 wallets
@@ -122,6 +131,7 @@ export function AiReceiptScannerModal({
         );
         setDate(payload.date || getTodayYMD());
         setTime(payload.time || getCurrentTimeHM());
+        setItems(Array.isArray(payload.items) ? payload.items : []);
         setNotes(payload.itemsSummary || '');
         const bankLabel = payload.detectedBankOrWallet || '';
         setDetectedBank(bankLabel);
@@ -147,6 +157,7 @@ export function AiReceiptScannerModal({
       setScanning(false);
       setError(null);
       setScanned(false);
+      setItems([]);
       setShowNewWallet(false);
       return;
     }
@@ -170,6 +181,10 @@ export function AiReceiptScannerModal({
     if (file) void processImageFile(file);
   };
 
+  const handleItemChange = (index: number, patch: Partial<ReceiptLineItem>) => {
+    setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)));
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = Number(amountStr.replace(/[^0-9]/g, '')) || 0;
@@ -188,6 +203,14 @@ export function AiReceiptScannerModal({
       chosenWalletId = created.id;
     }
 
+    const cleanItems = items
+      .filter((it) => it.name.trim())
+      .map((it) => ({
+        name: it.name.trim(),
+        qty: Math.max(1, Number(it.qty) || 1),
+        price: Math.max(0, Math.round(Number(it.price) || 0)),
+      }));
+
     onSaveTransaction({
       type: txType,
       amount,
@@ -197,6 +220,7 @@ export function AiReceiptScannerModal({
       date: date || getTodayYMD(),
       time: time || getCurrentTimeHM(),
       notes: notes.trim() || undefined,
+      items: cleanItems.length > 0 ? cleanItems : undefined,
     });
     onClose();
   };
@@ -208,7 +232,7 @@ export function AiReceiptScannerModal({
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-blue-600" />
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-              Scan Struk & Bukti Bayar AI
+              Scan Struk Rinci & Bukti Bayar AI
             </h2>
           </div>
           <button
@@ -253,7 +277,7 @@ export function AiReceiptScannerModal({
                 Unggah struk belanja, bukti transfer M-Banking, atau QRIS
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Gemini AI otomatis mengekstrak nominal, merchant, tanggal, rincian item, dan bank terkait.
+                AI mengekstrak toko, tanggal, bank/e-wallet, total nominal, sekaligus rincian tiap barang beserta harganya.
               </p>
             </div>
           )}
@@ -270,7 +294,7 @@ export function AiReceiptScannerModal({
                 {scanning ? (
                   <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
                     <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    <span className="text-xs font-bold">AI sedang membaca struk...</span>
+                    <span className="text-xs font-bold">AI sedang membaca rincian struk...</span>
                   </div>
                 ) : scanned ? (
                   <div className="space-y-1">
@@ -280,7 +304,12 @@ export function AiReceiptScannerModal({
                     </p>
                     {detectedBank && (
                       <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                        Terdeteksi metode/bank: <strong>{detectedBank}</strong>
+                        Metode/Bank terdeteksi: <strong>{detectedBank}</strong>
+                      </p>
+                    )}
+                    {items.length > 0 && (
+                      <p className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold">
+                        {items.length} baris rincian barang terbaca
                       </p>
                     )}
                   </div>
@@ -449,6 +478,74 @@ export function AiReceiptScannerModal({
                 </div>
               )}
 
+              {/* Rincian Itemized Receipt Items */}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+                    <ListPlus className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Rincian Barang ({items.length})</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setItems((prev) => [...prev, { name: '', qty: 1, price: 0 }])
+                    }
+                    className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 inline-flex items-center gap-0.5"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Tambah Item</span>
+                  </button>
+                </div>
+
+                {items.length === 0 ? (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Tidak ada daftar barang terpisah (bukti transfer / ringkas).
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                    {items.map((item, idx) => (
+                      <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
+                        <input
+                          type="text"
+                          value={item.name}
+                          onChange={(e) => handleItemChange(idx, { name: e.target.value })}
+                          placeholder="Nama barang"
+                          className="col-span-6 h-8 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          value={item.qty || 1}
+                          onChange={(e) =>
+                            handleItemChange(idx, { qty: Math.max(1, Number(e.target.value) || 1) })
+                          }
+                          className="col-span-2 h-8 px-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-num text-center"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={item.price}
+                          onChange={(e) =>
+                            handleItemChange(idx, { price: Math.max(0, Number(e.target.value) || 0) })
+                          }
+                          className="col-span-3 h-8 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-num"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setItems((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          aria-label="Hapus item"
+                          className="col-span-1 h-8 flex items-center justify-center text-slate-400 hover:text-rose-500"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
@@ -476,13 +573,13 @@ export function AiReceiptScannerModal({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Rincian Item / Catatan
+                  Catatan Tambahan
                 </label>
                 <textarea
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Rincian item atau catatan tambahan..."
+                  placeholder="Catatan struk atau berita transfer..."
                   className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs resize-none"
                 />
               </div>
@@ -491,7 +588,7 @@ export function AiReceiptScannerModal({
                 type="submit"
                 className="w-full min-h-[46px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition-colors"
               >
-                Simpan Transaksi
+                Simpan Transaksi ke Dompet
               </button>
             </form>
           )}

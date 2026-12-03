@@ -6,9 +6,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  MessageSquareText,
+  Mic,
   ReceiptText,
   Sparkles,
-  Upload,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -55,6 +56,7 @@ interface DashboardViewProps {
   onDismissOnboarding: () => void;
   onToggleSeedTomorrow: () => void;
   onOpenAiScan: (file?: File | null) => void;
+  onOpenQuickAi: (mode: 'voice' | 'chat') => void;
   onOpenNewTx: (initial?: TxModalInitial) => void;
   onEditTx: (tx: TransactionItem) => void;
   onNavigateTab: (tab: MainTab, wealthChapter?: WealthChapter) => void;
@@ -74,6 +76,7 @@ export function DashboardView({
   onDismissOnboarding,
   onToggleSeedTomorrow,
   onOpenAiScan,
+  onOpenQuickAi,
   onOpenNewTx,
   onEditTx,
   onNavigateTab,
@@ -137,12 +140,6 @@ export function DashboardView({
   const strokeDashoffset = circumference - (onboarding.doneCount / 4) * circumference;
 
   const avatarSrc = activeGmail.avatarUrl || userAvatarImg;
-
-  const handleFileTriggerAi = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (file) onOpenAiScan(file);
-  };
 
   return (
     <div className="space-y-5 pb-4">
@@ -356,7 +353,7 @@ export function DashboardView({
                   }`}
                 />
                 <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-                  4. Coba scan struk pakai AI
+                  4. Coba scan struk / tanya AI
                 </span>
               </span>
               <span
@@ -366,7 +363,7 @@ export function DashboardView({
                     : 'text-blue-600 dark:text-blue-400'
                 }`}
               >
-                {onboarding.step4Done ? 'Beres' : 'Scan'}
+                {onboarding.step4Done ? 'Beres' : 'Coba'}
               </span>
             </button>
           </div>
@@ -473,43 +470,46 @@ export function DashboardView({
         </button>
       </section>
 
-      {/* Kartu Fitur Cepat AI: "Bukti bayar langsung tercatat" */}
+      {/* Kartu Aksi Cepat AI: "Catat Kilat Gratis" */}
       <section className="rounded-2xl bg-gradient-to-br from-blue-50 via-sky-50 to-indigo-50 dark:from-blue-950/60 dark:via-slate-900 dark:to-indigo-950/40 border border-blue-200/80 dark:border-blue-900/60 p-4 sm:p-5 space-y-3.5">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-300">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Scan Struk / Bukti Bayar (AI)</span>
+            <span>100% Gratis Tanpa Batas</span>
           </div>
           <h3 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-            Bukti bayar langsung tercatat
+            Catat Kilat Gratis
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-300 max-w-2xl">
-            Unggah screenshot M-Banking, QRIS, atau foto struk belanja — AI otomatis mengisi nominal, merchant, kategori, tanggal, rincian item, dan bank terkait.
+            Pilih cara tercepat mencatat: foto struk belanja rinci/QRIS, ucapkan perintah suara, atau tempel teks mutasi & chat bot.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <label className="cursor-pointer min-h-[46px] px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-2 transition-colors">
-            <Upload className="w-4 h-4 shrink-0" />
-            <span>Upload Screenshot Bukti Transfer / QRIS</span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleFileTriggerAi}
-              className="hidden"
-            />
-          </label>
-          <label className="cursor-pointer min-h-[46px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            onClick={() => onOpenAiScan(null)}
+            className="min-h-[46px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
+          >
             <Camera className="w-4 h-4 shrink-0" />
-            <span>Foto Struk Belanja</span>
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={handleFileTriggerAi}
-              className="hidden"
-            />
-          </label>
+            <span>Foto Struk / QRIS</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenQuickAi('voice')}
+            className="min-h-[46px] px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-2 transition-colors"
+          >
+            <Mic className="w-4 h-4 shrink-0" />
+            <span>Perintah Suara</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenQuickAi('chat')}
+            className="min-h-[46px] px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-slate-700 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-2 transition-colors"
+          >
+            <MessageSquareText className="w-4 h-4 shrink-0" />
+            <span>Paste Teks / Chat Bot</span>
+          </button>
         </div>
       </section>
 

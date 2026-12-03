@@ -1,7 +1,9 @@
 import {
+  ArrowBigUp,
   CheckCircle2,
   Coins,
   Heart,
+  Lightbulb,
   MessageSquare,
   Pin,
   Send,
@@ -18,6 +20,8 @@ interface CommunityViewProps {
   onAddPost: (channel: CommunityPost['channel'], content: string, userLevel: number) => void;
   onToggleLike: (postId: string) => void;
   onAddComment: (postId: string, text: string, userLevel: number) => void;
+  onToggleFeatureVote: (featureId: string) => void;
+  onAddFeatureRequest: (title: string, description: string) => void;
 }
 
 export function CommunityView({
@@ -27,11 +31,15 @@ export function CommunityView({
   onAddPost,
   onToggleLike,
   onAddComment,
+  onToggleFeatureVote,
+  onAddFeatureRequest,
 }: CommunityViewProps) {
   const [channel, setChannel] = useState<'global' | 'keluarga' | 'berita'>('global');
   const [composerText, setComposerText] = useState('');
   const [replyOpenId, setReplyOpenId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
+  const [featTitle, setFeatTitle] = useState('');
+  const [featDesc, setFeatDesc] = useState('');
 
   const today = getTodayYMD();
   const checkedInToday = workspace.challengeCheckIns.includes(today);
@@ -64,7 +72,7 @@ export function CommunityView({
           {(
             [
               { id: 'global', label: 'Global' },
-              { id: 'keluarga', label: 'Keluarga / Household' },
+              { id: 'keluarga', label: 'Household' },
               { id: 'berita', label: 'Berita' },
             ] as const
           ).map((t) => (
@@ -263,6 +271,87 @@ export function CommunityView({
           ))}
         </div>
       )}
+
+      {/* Papan Voting Usulan Fitur Komunitas */}
+      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="flex items-start gap-3">
+          <span className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+            <Lightbulb className="w-5 h-5" />
+          </span>
+          <div>
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+              Papan Voting Usulan Fitur Komunitas
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Beri suara pada fitur favoritmu atau usulkan ide baru — seluruh fitur gratis untuk semua pengguna
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!featTitle.trim()) return;
+            onAddFeatureRequest(featTitle, featDesc);
+            setFeatTitle('');
+            setFeatDesc('');
+          }}
+          className="grid grid-cols-1 sm:grid-cols-12 gap-2"
+        >
+          <input
+            type="text"
+            value={featTitle}
+            onChange={(e) => setFeatTitle(e.target.value)}
+            placeholder="Usulkan fitur baru (cth: Pengingat bayar kos)..."
+            className="sm:col-span-5 h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+          />
+          <input
+            type="text"
+            value={featDesc}
+            onChange={(e) => setFeatDesc(e.target.value)}
+            placeholder="Penjelasan singkat (opsional)"
+            className="sm:col-span-5 h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+          />
+          <button
+            type="submit"
+            className="sm:col-span-2 h-10 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold"
+          >
+            Usulkan
+          </button>
+        </form>
+
+        <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          {[...workspace.featureRequests]
+            .sort((a, b) => b.votes - a.votes)
+            .map((item) => (
+              <div
+                key={item.id}
+                className="p-3.5 flex items-center justify-between gap-3 bg-white dark:bg-slate-900"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                    {item.title}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {item.description} · Diusulkan oleh {item.author}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onToggleFeatureVote(item.id)}
+                  className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 shrink-0 transition-colors ${
+                    item.votedByMe
+                      ? 'border-purple-600 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <ArrowBigUp className={`w-4 h-4 ${item.votedByMe ? 'fill-current' : ''}`} />
+                  <span className="tabular-nums">{item.votes}</span>
+                </button>
+              </div>
+            ))}
+        </div>
+      </section>
     </div>
   );
 }

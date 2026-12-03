@@ -1,6 +1,8 @@
 import {
   ArrowRight,
+  CalendarClock,
   PiggyBank,
+  Play,
   Plus,
   Quote,
   RefreshCw,
@@ -10,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { FINANCE_QUOTES } from '../data/defaults';
-import { CategoryItem, SavingsGoal, WorkspaceData } from '../types/tracker';
+import { AutoDepositRule, CategoryItem, SavingsGoal, WorkspaceData } from '../types/tracker';
 import { formatRupiah, formatShortDate, getTodayYMD, toMonthKey } from '../utils/format';
 import { CategoryIcon } from './CategoryIcon';
 
@@ -22,6 +24,10 @@ interface PlanViewProps {
   onAddGoal: (input: Omit<SavingsGoal, 'id'>) => void;
   onTopUpGoal: (goalId: string, amount: number, sourceWalletId?: string) => void;
   onDeleteGoal: (goalId: string) => void;
+  onAddAutoDeposit: (input: Omit<AutoDepositRule, 'id' | 'lastProcessedMonth'>) => void;
+  onToggleAutoDeposit: (ruleId: string) => void;
+  onDeleteAutoDeposit: (ruleId: string) => void;
+  onRunAutoDepositNow: (ruleId: string) => void;
 }
 
 export function PlanView({
@@ -32,10 +38,15 @@ export function PlanView({
   onAddGoal,
   onTopUpGoal,
   onDeleteGoal,
+  onAddAutoDeposit,
+  onToggleAutoDeposit,
+  onDeleteAutoDeposit,
+  onRunAutoDepositNow,
 }: PlanViewProps) {
   const [quoteIdx, setQuoteIdx] = useState(0);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
+  const [autoModalOpen, setAutoModalOpen] = useState(false);
   const [topUpTarget, setTopUpTarget] = useState<SavingsGoal | null>(null);
 
   // Budget form state
@@ -56,6 +67,17 @@ export function PlanView({
   // Top-up form state
   const [topUpAmountStr, setTopUpAmountStr] = useState('');
   const [topUpWalletId, setTopUpWalletId] = useState(workspace.wallets[0]?.id || '');
+
+  // Auto-Deposit form state
+  const incomeCategories = useMemo(
+    () => categories.filter((c) => c.type === 'income'),
+    [categories],
+  );
+  const [autoTitle, setAutoTitle] = useState('Gaji Bulanan');
+  const [autoAmountStr, setAutoAmountStr] = useState('');
+  const [autoDayStr, setAutoDayStr] = useState('25');
+  const [autoWalletId, setAutoWalletId] = useState(workspace.wallets[0]?.id || '');
+  const [autoCatId, setAutoCatId] = useState('cat_salary');
 
   const now = new Date();
   const currentMonthKey = toMonthKey(now.getFullYear(), now.getMonth());
@@ -106,6 +128,24 @@ export function PlanView({
     onTopUpGoal(topUpTarget.id, amt, topUpWalletId || undefined);
     setTopUpTarget(null);
     setTopUpAmountStr('');
+  };
+
+  const handleSaveAutoDeposit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = Number(autoAmountStr) || 0;
+    const day = Math.min(31, Math.max(1, Math.round(Number(autoDayStr) || 25)));
+    const targetWallet = autoWalletId || workspace.wallets[0]?.id;
+    if (!autoTitle.trim() || amount <= 0 || !targetWallet) return;
+    onAddAutoDeposit({
+      title: autoTitle.trim(),
+      amount,
+      dayOfMonth: day,
+      walletId: targetWallet,
+      categoryId: autoCatId,
+      enabled: true,
+    });
+    setAutoAmountStr('');
+    setAutoModalOpen(false);
   };
 
   return (
@@ -325,6 +365,112 @@ export function PlanView({
           </button>
         </section>
       </div>
+
+      {/* Kartu Pemasukan Otomatis (Auto-Deposit) */}
+      <section className="rounded-2xl bg-gradient-to-br from-emerald-50 via-teal-50/70 to-sky-50 dark:from-emerald-950/50 dark:via-slate-900 dark:to-teal-950/40 border border-emerald-200/70 dark:border-emerald-900/60 p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="w-10 h-10 rounded-xl bg-white/80 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <CalendarClock className="w-5 h-5" />
+            </span>
+            <div>
+              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                Pemasukan Otomatis (Auto-Deposit)
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                Atur jadwal gajian atau pemasukan rutin bulanan agar saldo rekening bertambah otomatis saat tanggalnya tiba
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setAutoWalletId(workspace.wallets[0]?.id || '');
+              setAutoModalOpen(true);
+            }}
+            className="min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Jadwal</span>
+          </button>
+        </div>
+
+        {workspace.autoDeposits.length === 0 ? (
+          <div className="p-4 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-emerald-100 dark:border-slate-800 text-center space-y-1">
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              Belum ada jadwal pemasukan otomatis
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Tambahkan tanggal gajian bulanan ke rekening pilihanmu agar tercatat otomatis tanpa lupa.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {workspace.autoDeposits.map((rule) => {
+              const wal = workspace.wallets.find((w) => w.id === rule.walletId);
+              const isDoneThisMonth = rule.lastProcessedMonth === currentMonthKey;
+              return (
+                <div
+                  key={rule.id}
+                  className="p-3.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-emerald-100 dark:border-slate-800 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                        {rule.title}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Tiap tgl {rule.dayOfMonth} → {wal?.name || 'Rekening'}
+                        {isDoneThisMonth ? ' · Sudah cair bulan ini' : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={rule.enabled}
+                      aria-label={`Aktifkan ${rule.title}`}
+                      onClick={() => onToggleAutoDeposit(rule.id)}
+                      className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                        rule.enabled ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                          rule.enabled ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <span className="text-sm font-bold font-num text-emerald-600 dark:text-emerald-400">
+                      +{formatRupiah(rule.amount)}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onRunAutoDepositNow(rule.id)}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1 hover:bg-emerald-100"
+                      >
+                        <Play className="w-3 h-3" />
+                        <span>Cairkan Sekarang</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteAutoDeposit(rule.id)}
+                        aria-label={`Hapus ${rule.title}`}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Modal Kelola Anggaran */}
       {budgetModalOpen && (
@@ -569,6 +715,118 @@ export function PlanView({
                 Simpan Setoran
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tambah Pemasukan Otomatis */}
+      {autoModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-sm p-0 sm:p-4">
+          <div className="w-full sm:max-w-md max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                Jadwal Auto-Deposit Income
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAutoModalOpen(false)}
+                className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {workspace.wallets.length === 0 ? (
+              <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-300">
+                Tambahkan minimal 1 rekening di tab <strong>Profil → Rekening</strong> terlebih dahulu agar pemasukan otomatis tahu harus masuk ke dompet mana.
+              </div>
+            ) : (
+              <form onSubmit={handleSaveAutoDeposit} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Nama Pemasukan Rutin
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={autoTitle}
+                    onChange={(e) => setAutoTitle(e.target.value)}
+                    placeholder="cth: Gaji Bulanan, Uang Saku"
+                    className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      Nominal (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={1000}
+                      required
+                      value={autoAmountStr}
+                      onChange={(e) => setAutoAmountStr(e.target.value)}
+                      placeholder="5000000"
+                      className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-num"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      Tanggal Tiap Bulan (1-31)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      required
+                      value={autoDayStr}
+                      onChange={(e) => setAutoDayStr(e.target.value)}
+                      className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-num"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      Masuk ke Rekening
+                    </label>
+                    <select
+                      value={autoWalletId || workspace.wallets[0]?.id || ''}
+                      onChange={(e) => setAutoWalletId(e.target.value)}
+                      className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                    >
+                      {workspace.wallets.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      Kategori
+                    </label>
+                    <select
+                      value={autoCatId}
+                      onChange={(e) => setAutoCatId(e.target.value)}
+                      className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                    >
+                      {incomeCategories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  className="w-full min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold"
+                >
+                  Aktifkan Auto-Deposit
+                </button>
+              </form>
+            )}
           </div>
         </div>
       )}

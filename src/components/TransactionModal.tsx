@@ -1,6 +1,12 @@
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Camera, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { CategoryItem, TransactionItem, TransactionType, WalletAccount } from '../types/tracker';
+import {
+  CategoryItem,
+  HouseholdMember,
+  TransactionItem,
+  TransactionType,
+  WalletAccount,
+} from '../types/tracker';
 import { formatRupiah, getCurrentTimeHM, getTodayYMD } from '../utils/format';
 import { CategoryIcon } from './CategoryIcon';
 
@@ -18,6 +24,8 @@ interface TransactionModalProps {
   onClose: () => void;
   wallets: WalletAccount[];
   categories: CategoryItem[];
+  householdMembers?: HouseholdMember[];
+  activeMemberName?: string;
   editingTx: TransactionItem | null;
   initial?: TxModalInitial | null;
   onSaveNew: (tx: Omit<TransactionItem, 'id'>) => void;
@@ -34,6 +42,8 @@ export function TransactionModal({
   onClose,
   wallets,
   categories,
+  householdMembers = [],
+  activeMemberName = 'Kamu',
   editingTx,
   initial,
   onSaveNew,
@@ -50,6 +60,7 @@ export function TransactionModal({
   const [toWalletId, setToWalletId] = useState('');
   const [date, setDate] = useState(getTodayYMD());
   const [notes, setNotes] = useState('');
+  const [recordedBy, setRecordedBy] = useState(activeMemberName);
   const [error, setError] = useState<string | null>(null);
 
   // Quick wallet inline creation if user has 0 wallets
@@ -70,6 +81,7 @@ export function TransactionModal({
       setToWalletId(editingTx.toWalletId || '');
       setDate(editingTx.date);
       setNotes(editingTx.notes || '');
+      setRecordedBy(editingTx.recordedBy || activeMemberName);
       return;
     }
     const initType = initial?.type || 'expense';
@@ -83,7 +95,8 @@ export function TransactionModal({
     setToWalletId(wallets[1]?.id || '');
     setDate(initial?.date || getTodayYMD());
     setNotes('');
-  }, [editingTx, initial, open, wallets]);
+    setRecordedBy(activeMemberName);
+  }, [activeMemberName, editingTx, initial, open, wallets]);
 
   const filteredCategories = useMemo(
     () => categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense')),
@@ -155,6 +168,8 @@ export function TransactionModal({
       date: date || getTodayYMD(),
       time: editingTx?.time || getCurrentTimeHM(),
       notes: notes.trim() || undefined,
+      items: editingTx?.items,
+      recordedBy: recordedBy || activeMemberName,
     };
 
     if (editingTx) {
@@ -451,6 +466,25 @@ export function TransactionModal({
               className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
+
+          {householdMembers.length > 1 && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                Dicatat Oleh (Anggota Keluarga)
+              </label>
+              <select
+                value={recordedBy}
+                onChange={(e) => setRecordedBy(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {householdMembers.map((m) => (
+                  <option key={m.id} value={m.name}>
+                    {m.name} ({m.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {error && (
             <p className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-xs font-semibold text-rose-700 dark:text-rose-300">

@@ -68,6 +68,12 @@ export interface CategoryItem {
   bgClass: string;
 }
 
+export interface ReceiptLineItem {
+  name: string;
+  qty?: number;
+  price: number;
+}
+
 export interface TransactionItem {
   id: string;
   type: TransactionType;
@@ -79,6 +85,9 @@ export interface TransactionItem {
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
   notes?: string;
+  items?: ReceiptLineItem[];
+  recordedBy?: string;
+  updatedBy?: string;
 }
 
 export interface BudgetLimit {
@@ -94,6 +103,17 @@ export interface SavingsGoal {
   currentAmount: number;
   targetDate: string; // YYYY-MM-DD
   accent: 'blue' | 'purple' | 'pink' | 'emerald' | 'amber';
+}
+
+export interface AutoDepositRule {
+  id: string;
+  title: string;
+  amount: number;
+  dayOfMonth: number; // 1 - 31
+  walletId: string;
+  categoryId: string;
+  enabled: boolean;
+  lastProcessedMonth?: string; // YYYY-MM
 }
 
 export type InvestmentKind = 'saham' | 'emas' | 'kripto' | 'reksadana';
@@ -162,6 +182,15 @@ export interface CommunityPost {
   comments: CommunityComment[];
 }
 
+export interface FeatureVoteItem {
+  id: string;
+  title: string;
+  description: string;
+  author: string;
+  votes: number;
+  votedByMe?: boolean;
+}
+
 export interface HouseholdMember {
   id: string;
   name: string;
@@ -178,6 +207,7 @@ export interface WorkspaceData {
   transactions: TransactionItem[];
   budgets: BudgetLimit[];
   goals: SavingsGoal[];
+  autoDeposits: AutoDepositRule[];
   investments: InvestmentHolding[];
   physicalAssets: PhysicalAsset[];
   creditCards: CreditCardAccount[];
@@ -191,7 +221,9 @@ export interface WorkspaceData {
   challengeCheckIns: string[]; // YYYY-MM-DD
   challengeCoins: number;
   communityPosts: CommunityPost[];
+  featureRequests: FeatureVoteItem[];
   householdMembers: HouseholdMember[];
+  activeMemberName: string;
 }
 
 export interface TrackerRootState {

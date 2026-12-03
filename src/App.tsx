@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { AiFinanceAssistantModal } from './components/AiFinanceAssistantModal';
+import { AiQuickInputModal } from './components/AiQuickInputModal';
 import { AiReceiptScannerModal } from './components/AiReceiptScannerModal';
 import { BottomNav } from './components/BottomNav';
 import { CommunityView } from './components/CommunityView';
@@ -29,6 +31,11 @@ export default function App() {
   const [aiScanOpen, setAiScanOpen] = useState(false);
   const [aiInitialFile, setAiInitialFile] = useState<File | null>(null);
 
+  const [quickAiOpen, setQuickAiOpen] = useState(false);
+  const [quickAiMode, setQuickAiMode] = useState<'voice' | 'chat'>('voice');
+
+  const [assistantOpen, setAssistantOpen] = useState(false);
+
   if (!store.activeGmail) {
     return (
       <GmailAuthScreen
@@ -54,6 +61,11 @@ export default function App() {
   const openAiScan = (file?: File | null) => {
     setAiInitialFile(file || null);
     setAiScanOpen(true);
+  };
+
+  const openQuickAi = (mode: 'voice' | 'chat') => {
+    setQuickAiMode(mode);
+    setQuickAiOpen(true);
   };
 
   const handleNavigateTab = (tab: MainTab, chapter?: WealthChapter) => {
@@ -99,6 +111,7 @@ export default function App() {
             onDismissOnboarding={() => store.dismissOnboarding(true)}
             onToggleSeedTomorrow={() => store.toggleOnboardingStep('seed_tomorrow')}
             onOpenAiScan={openAiScan}
+            onOpenQuickAi={openQuickAi}
             onOpenNewTx={openNewTx}
             onEditTx={openEditTx}
             onNavigateTab={handleNavigateTab}
@@ -125,6 +138,10 @@ export default function App() {
             onAddGoal={store.addGoal}
             onTopUpGoal={store.topUpGoal}
             onDeleteGoal={store.deleteGoal}
+            onAddAutoDeposit={store.addAutoDeposit}
+            onToggleAutoDeposit={store.toggleAutoDeposit}
+            onDeleteAutoDeposit={store.deleteAutoDeposit}
+            onRunAutoDepositNow={store.runAutoDepositNow}
           />
         )}
 
@@ -136,6 +153,8 @@ export default function App() {
             onAddPost={store.addCommunityPost}
             onToggleLike={store.togglePostLike}
             onAddComment={store.addPostComment}
+            onToggleFeatureVote={store.toggleFeatureVote}
+            onAddFeatureRequest={store.addFeatureRequest}
           />
         )}
 
@@ -192,6 +211,8 @@ export default function App() {
         onSelectTab={setActiveTab}
         onOpenQuickAdd={() => openNewTx({ type: 'expense' })}
         onOpenAiScan={() => openAiScan()}
+        onOpenVoiceInput={() => openQuickAi('voice')}
+        onOpenAiAssistant={() => setAssistantOpen(true)}
       />
 
       <TransactionModal
@@ -203,6 +224,8 @@ export default function App() {
         }}
         wallets={store.workspace.wallets}
         categories={store.categories}
+        householdMembers={store.workspace.householdMembers}
+        activeMemberName={store.workspace.activeMemberName}
         editingTx={editingTx}
         initial={txInitial}
         onSaveNew={store.addTransaction}
@@ -226,6 +249,29 @@ export default function App() {
         onScanSuccessMarkOnboarding={() => store.completeOnboardingStep('ai_scan')}
       />
 
+      <AiQuickInputModal
+        open={quickAiOpen}
+        initialMode={quickAiMode}
+        onClose={() => setQuickAiOpen(false)}
+        wallets={store.workspace.wallets}
+        categories={store.categories}
+        onSaveTransaction={store.addTransaction}
+        onQuickAddWallet={store.addWallet}
+        onSwitchToReceiptScan={(file) => openAiScan(file)}
+        onMarkAiUsed={() => store.completeOnboardingStep('ai_scan')}
+      />
+
+      <AiFinanceAssistantModal
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+        userName={store.root.userName}
+        workspace={store.workspace}
+        categories={store.categories}
+        totalWalletBalance={store.derived.totalWalletBalance}
+        netWorth={store.derived.netWorth}
+        onMarkAiUsed={() => store.completeOnboardingStep('ai_scan')}
+      />
+
       <HeaderModals
         activeModal={headerModal}
         onClose={() => setHeaderModal(null)}
@@ -241,6 +287,7 @@ export default function App() {
         onSelectWorkspace={store.switchWorkspace}
         onAddHouseholdMember={store.addHouseholdMember}
         onRemoveHouseholdMember={store.removeHouseholdMember}
+        onSetActiveMemberName={store.setActiveMemberName}
         onExportJson={store.exportBackupJson}
         onImportJson={store.importBackupJson}
         onExportCsv={store.exportTransactionsCsv}

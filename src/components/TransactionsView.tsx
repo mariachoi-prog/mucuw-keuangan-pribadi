@@ -51,6 +51,7 @@ export function TransactionsView({
   const [filterOpen, setFilterOpen] = useState(false);
   const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [walletFilter, setWalletFilter] = useState<string>('all');
 
   const monthKey = toMonthKey(year, month);
 
@@ -98,10 +99,18 @@ export function TransactionsView({
       })
       .filter((t) => (typeFilter === 'all' ? true : t.type === typeFilter))
       .filter((t) => (categoryFilter === 'all' ? true : t.categoryId === categoryFilter))
+      .filter((t) =>
+        walletFilter === 'all'
+          ? true
+          : t.walletId === walletFilter || t.toWalletId === walletFilter,
+      )
       .filter((t) => {
         if (!q) return true;
+        const itemMatch = (t.items || []).some((it) => it.name.toLowerCase().includes(q));
         return (
-          t.title.toLowerCase().includes(q) || (t.notes || '').toLowerCase().includes(q)
+          t.title.toLowerCase().includes(q) ||
+          (t.notes || '').toLowerCase().includes(q) ||
+          itemMatch
         );
       })
       .sort((a, b) =>
@@ -114,6 +123,7 @@ export function TransactionsView({
     selectedDayYMD,
     timeTab,
     typeFilter,
+    walletFilter,
     workspace.transactions,
     year,
   ]);
@@ -328,9 +338,9 @@ export function TransactionsView({
           <button
             type="button"
             onClick={() => setFilterOpen((v) => !v)}
-            aria-label="Filter kategori dan tipe"
+            aria-label="Filter kategori, tipe, dan rekening"
             className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-              typeFilter !== 'all' || categoryFilter !== 'all'
+              typeFilter !== 'all' || categoryFilter !== 'all' || walletFilter !== 'all'
                 ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
                 : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
@@ -352,16 +362,17 @@ export function TransactionsView({
           <button
             type="button"
             onClick={onExportCsv}
-            aria-label="Unduh laporan CSV"
-            className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+            aria-label="Ekspor laporan ke CSV / Google Sheets"
+            className="min-h-[40px] px-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950 inline-flex items-center gap-1.5"
           >
             <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Unduh CSV</span>
+            <span className="hidden sm:inline">Ekspor CSV / Sheets</span>
+            <span className="sm:hidden">CSV</span>
           </button>
         </div>
 
         {filterOpen && (
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as 'all' | TransactionType)}
@@ -381,6 +392,18 @@ export function TransactionsView({
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={walletFilter}
+              onChange={(e) => setWalletFilter(e.target.value)}
+              className="h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+            >
+              <option value="all">Semua Rekening</option>
+              {workspace.wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
                 </option>
               ))}
             </select>
@@ -484,45 +507,72 @@ export function TransactionsView({
                       key={tx.id}
                       type="button"
                       onClick={() => onEditTx(tx)}
-                      className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                      className="w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors space-y-2"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                              tx.type === 'transfer'
+                                ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400'
+                                : `${cat?.bgClass || 'bg-slate-100 dark:bg-slate-800'} ${cat?.colorClass || 'text-slate-600'}`
+                            }`}
+                          >
+                            <CategoryIcon
+                              icon={tx.type === 'transfer' ? 'repeat' : cat?.icon || 'wallet'}
+                              className="w-4 h-4"
+                            />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                              {tx.title}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                              {tx.type === 'transfer'
+                                ? `${wal?.name || 'Rekening'} → ${toWal?.name || 'Tujuan'}`
+                                : `${cat?.name || 'Kategori'} · ${wal?.name || 'Rekening'}`}
+                              {tx.recordedBy ? ` · Oleh ${tx.recordedBy}` : ''}
+                              {tx.updatedBy && tx.updatedBy !== tx.recordedBy
+                                ? ` (diubah ${tx.updatedBy})`
+                                : ''}
+                              {tx.notes ? ` · ${tx.notes}` : ''}
+                            </p>
+                          </div>
+                        </div>
                         <span
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                            tx.type === 'transfer'
-                              ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400'
-                              : `${cat?.bgClass || 'bg-slate-100 dark:bg-slate-800'} ${cat?.colorClass || 'text-slate-600'}`
+                          className={`text-sm font-bold font-num shrink-0 ${
+                            tx.type === 'income'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : tx.type === 'transfer'
+                                ? 'text-blue-600 dark:text-blue-400'
+                                : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
-                          <CategoryIcon
-                            icon={tx.type === 'transfer' ? 'repeat' : cat?.icon || 'wallet'}
-                            className="w-4 h-4"
-                          />
+                          {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
+                          {formatRupiah(tx.amount)}
                         </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                            {tx.title}
-                          </p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                            {tx.type === 'transfer'
-                              ? `${wal?.name || 'Rekening'} → ${toWal?.name || 'Tujuan'}`
-                              : `${cat?.name || 'Kategori'} · ${wal?.name || 'Rekening'}`}
-                            {tx.notes ? ` · ${tx.notes}` : ''}
-                          </p>
-                        </div>
                       </div>
-                      <span
-                        className={`text-sm font-bold font-num shrink-0 ${
-                          tx.type === 'income'
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : tx.type === 'transfer'
-                              ? 'text-blue-600 dark:text-blue-400'
-                              : 'text-rose-600 dark:text-rose-400'
-                        }`}
-                      >
-                        {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
-                        {formatRupiah(tx.amount)}
-                      </span>
+
+                      {tx.items && tx.items.length > 0 && (
+                        <div className="ml-13 pl-3 border-l border-slate-200 dark:border-slate-700 space-y-0.5">
+                          {tx.items.slice(0, 5).map((item, i) => (
+                            <div
+                              key={i}
+                              className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400"
+                            >
+                              <span className="truncate pr-2">
+                                {item.name} {item.qty && item.qty > 1 ? `(${item.qty}x)` : ''}
+                              </span>
+                              <span className="font-num shrink-0">{formatRupiah(item.price)}</span>
+                            </div>
+                          ))}
+                          {tx.items.length > 5 && (
+                            <p className="text-[11px] text-blue-600 dark:text-blue-400 font-medium">
+                              +{tx.items.length - 5} barang lainnya
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </button>
                   );
                 })}
