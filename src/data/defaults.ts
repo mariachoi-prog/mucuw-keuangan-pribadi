@@ -1,4 +1,23 @@
-import { CategoryItem, CommunityPost, FeatureVoteItem, WorkspaceData } from '../types/tracker';
+import {
+  CategoryItem,
+  CommunityPost,
+  FeatureVoteItem,
+  WidgetSettings,
+  WorkspaceData,
+} from '../types/tracker';
+
+export function createDefaultWidgetSettings(): WidgetSettings {
+  return {
+    enabled: true,
+    title: 'Dompet Mucuw',
+    subtitle: 'Ringkasan Saldo Real-Time',
+    style: 'pastel',
+    accentColor: 'blue',
+    showBalance: true,
+    showQuickActions: true,
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 export const DEFAULT_CATEGORIES: CategoryItem[] = [
   {
@@ -6,6 +25,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Makan & Minum',
     type: 'expense',
     icon: 'utensils',
+    emoji: '🍔',
     colorClass: 'text-amber-700 dark:text-amber-300',
     bgClass: 'bg-amber-50 dark:bg-amber-950/50',
   },
@@ -14,6 +34,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Transportasi',
     type: 'expense',
     icon: 'car',
+    emoji: '🛵',
     colorClass: 'text-sky-700 dark:text-sky-300',
     bgClass: 'bg-sky-50 dark:bg-sky-950/50',
   },
@@ -22,6 +43,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Belanja',
     type: 'expense',
     icon: 'shopping-bag',
+    emoji: '🛍️',
     colorClass: 'text-pink-700 dark:text-pink-300',
     bgClass: 'bg-pink-50 dark:bg-pink-950/50',
   },
@@ -30,6 +52,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Tagihan & Utilitas',
     type: 'expense',
     icon: 'zap',
+    emoji: '⚡',
     colorClass: 'text-purple-700 dark:text-purple-300',
     bgClass: 'bg-purple-50 dark:bg-purple-950/50',
   },
@@ -38,6 +61,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Kesehatan',
     type: 'expense',
     icon: 'heart',
+    emoji: '💊',
     colorClass: 'text-rose-700 dark:text-rose-300',
     bgClass: 'bg-rose-50 dark:bg-rose-950/50',
   },
@@ -46,6 +70,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Hiburan',
     type: 'expense',
     icon: 'gamepad',
+    emoji: '🎮',
     colorClass: 'text-indigo-700 dark:text-indigo-300',
     bgClass: 'bg-indigo-50 dark:bg-indigo-950/50',
   },
@@ -54,6 +79,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Pendidikan',
     type: 'expense',
     icon: 'graduation-cap',
+    emoji: '📚',
     colorClass: 'text-teal-700 dark:text-teal-300',
     bgClass: 'bg-teal-50 dark:bg-teal-950/50',
   },
@@ -62,6 +88,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Rumah Tangga',
     type: 'expense',
     icon: 'home',
+    emoji: '🏠',
     colorClass: 'text-emerald-700 dark:text-emerald-300',
     bgClass: 'bg-emerald-50 dark:bg-emerald-950/50',
   },
@@ -70,6 +97,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Gaji & Tunjangan',
     type: 'income',
     icon: 'wallet',
+    emoji: '💰',
     colorClass: 'text-emerald-700 dark:text-emerald-300',
     bgClass: 'bg-emerald-50 dark:bg-emerald-950/50',
   },
@@ -78,6 +106,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Usaha & Freelance',
     type: 'income',
     icon: 'briefcase',
+    emoji: '💼',
     colorClass: 'text-blue-700 dark:text-blue-300',
     bgClass: 'bg-blue-50 dark:bg-blue-950/50',
   },
@@ -86,6 +115,7 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Dividen & Imbal Hasil',
     type: 'income',
     icon: 'trending-up',
+    emoji: '📈',
     colorClass: 'text-amber-700 dark:text-amber-300',
     bgClass: 'bg-amber-50 dark:bg-amber-950/50',
   },
@@ -94,13 +124,14 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     name: 'Hadiah & Bonus',
     type: 'income',
     icon: 'gift',
+    emoji: '🎁',
     colorClass: 'text-pink-700 dark:text-pink-300',
     bgClass: 'bg-pink-50 dark:bg-pink-950/50',
   },
 ];
 
 export const WALLET_PRESETS = [
-  { name: 'Mandiri', institution: 'Bank Mandiri', group: 'bank' as const },
+  { name: "Livin' by Mandiri", institution: 'Bank Mandiri', group: 'bank' as const },
   { name: 'BCA', institution: 'Bank Central Asia', group: 'bank' as const },
   { name: 'BRI', institution: 'Bank BRI', group: 'bank' as const },
   { name: 'SeaBank', institution: 'SeaBank Indonesia', group: 'digital_bank' as const },

@@ -1,13 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  createDefaultWidgetSettings,
   createEmptyWorkspace,
   DEFAULT_CATEGORIES,
   STARTER_COMMUNITY_POSTS,
   STARTER_FEATURE_REQUESTS,
 } from '../data/defaults';
 import {
+  ensureCleanSlateUserDocs,
+  FirestoreSectionName,
+  getFirebaseServices,
+  saveUserSectionsBatch,
+  signOutFirebase,
+  subscribeFirebaseAuth,
+  subscribeUserSections,
+  UserFirestoreSections,
+} from '../lib/firebase';
+import {
   AutoDepositRule,
   BudgetLimit,
+  CategoryItem,
   CommunityPost,
   CreditCardAccount,
   DebtRecord,
@@ -20,31 +32,21 @@ import {
   TrackerRootState,
   TransactionItem,
   WalletAccount,
+  WidgetSettings,
   WorkspaceData,
 } from '../types/tracker';
 import { formatRupiah, getCurrentTimeHM, getTodayYMD, toMonthKey } from '../utils/format';
-
-export const GMAIL_ACCOUNTS_KEY = 'kuang_gmail_accounts_v1';
-export const ACTIVE_GMAIL_KEY = 'kuang_active_gmail_v1';
-export const USER_DATA_PREFIX = 'kuang_user_data_';
-
-export function normalizeGmail(email: string): string {
-  const trimmed = email.trim().toLowerCase();
-  if (!trimmed) return '';
-  if (!trimmed.includes('@')) return `${trimmed}@gmail.com`;
-  return trimmed;
-}
-
-export function getUserStorageKey(email: string): string {
-  return `${USER_DATA_PREFIX}${normalizeGmail(email)}`;
-}
 
 function createInitialRootState(userName = 'Teman Hemat'): TrackerRootState {
   return {
     userName,
     darkMode: false,
     simpleMode: false,
+    language: 'id',
+    businessMode: false,
     activeWorkspaceId: 'ws_personal',
+    customCategories: [],
+    widgetSettings: createDefaultWidgetSettings(),
     workspaces: [createEmptyWorkspace('ws_personal', 'Keuangan Pribadi')],
   };
 }
@@ -98,6 +100,46 @@ function normalizeWorkspace(
   };
 }
 
+function applyTxToWallets(
+  wallets: WalletAccount[],
+  tx: TransactionItem,
+  direction: 1 | -1,
+): WalletAccount[] {
+  return wallets.map((w) => {
+    if (tx.type === 'expense' && w.id === tx.walletId) {
+      return {
+        ...w,
+        balance: w.balance - tx.amount * direction,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    if (tx.type === 'income' && w.id === tx.walletId) {
+      return {
+        ...w,
+        balance: w.balance + tx.amount * direction,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    if (tx.type === 'transfer') {
+      if (w.id === tx.walletId) {
+        return {
+          ...w,
+          balance: w.balance - tx.amount * direction,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      if (tx.toWalletId && w.id === tx.toWalletId) {
+        return {
+          ...w,
+          balance: w.balance + tx.amount * direction,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+    }
+    return w;
+  });
+}
+
 function processDueAutoDeposits(ws: WorkspaceData): WorkspaceData {
   if (!ws.autoDeposits || ws.autoDeposits.length === 0) return ws;
   const now = new Date();
@@ -142,103 +184,140 @@ function processDueAutoDeposits(ws: WorkspaceData): WorkspaceData {
   };
 }
 
-function loadSavedGmailAccounts(): GmailAccountProfile[] {
-  try {
-    const raw = window.localStorage.getItem(GMAIL_ACCOUNTS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((a) => a && typeof a.email === 'string' && a.email.includes('@'))
-      : [];
-  } catch {
-    return [];
-  }
+function hydrateRootFromSections(
+  sections: UserFirestoreSections,
+  fallbackName: string,
+): TrackerRootState {
+  const profile = sections.profileSettings;
+  const walletsDoc = sections.wallets;
+  const txDoc = sections.transactions;
+  const catDoc = sections.categories;
+  const widgetDoc = sections.widgetSettings;
+  const wsMetaList = sections.workspaces?.list;
+
+  const baseWorkspaces =
+    Array.isArray(wsMetaList) && wsMetaList.length > 0
+      ? wsMetaList.map((meta, idx) => {
+          const id = meta?.id || `ws_${idx + 1}`;
+          const name = meta?.name || `Ruang ${idx + 1}`;
+          return normalizeWorkspace(
+            {
+              ...meta,
+              wallets: walletsDoc?.byWorkspace?.[id] || [],
+              walletHistory: walletsDoc?.historyByWorkspace?.[id] || [],
+              walletEditLocked: Boolean(walletsDoc?.lockByWorkspace?.[id]),
+              transactions: txDoc?.byWorkspace?.[id] || [],
+            },
+            id,
+            name,
+          );
+        })
+      : [
+          normalizeWorkspace(
+            {
+              wallets: walletsDoc?.byWorkspace?.ws_personal || [],
+              walletHistory: walletsDoc?.historyByWorkspace?.ws_personal || [],
+              walletEditLocked: Boolean(walletsDoc?.lockByWorkspace?.ws_personal),
+              transactions: txDoc?.byWorkspace?.ws_personal || [],
+            },
+            'ws_personal',
+            'Keuangan Pribadi',
+          ),
+        ];
+
+  const activeId =
+    profile?.activeWorkspaceId &&
+    baseWorkspaces.some((w) => w.id === profile.activeWorkspaceId)
+      ? profile.activeWorkspaceId
+      : baseWorkspaces[0].id;
+
+  const defaultWidget = createDefaultWidgetSettings();
+
+  return {
+    userName: (profile?.userName || fallbackName || 'Teman Hemat').slice(0, 60),
+    darkMode: Boolean(profile?.darkMode),
+    simpleMode: Boolean(profile?.simpleMode),
+    language: profile?.language === 'en' ? 'en' : 'id',
+    businessMode: Boolean(profile?.businessMode),
+    activeWorkspaceId: activeId,
+    customCategories: Array.isArray(catDoc?.customCategories) ? catDoc.customCategories : [],
+    widgetSettings: widgetDoc ? { ...defaultWidget, ...widgetDoc } : defaultWidget,
+    workspaces: baseWorkspaces,
+  };
 }
 
-function saveGmailAccounts(accounts: GmailAccountProfile[]): void {
-  try {
-    window.localStorage.setItem(GMAIL_ACCOUNTS_KEY, JSON.stringify(accounts));
-  } catch {
-    // Ignore storage errors
-  }
-}
+function serializeSections(
+  nextRoot: TrackerRootState,
+  dirty: FirestoreSectionName[],
+): Partial<UserFirestoreSections> {
+  const now = new Date().toISOString();
+  const payload: Partial<UserFirestoreSections> = {};
 
-function loadActiveGmailSession(): GmailAccountProfile | null {
-  try {
-    const email = window.localStorage.getItem(ACTIVE_GMAIL_KEY);
-    if (!email) return null;
-    const norm = normalizeGmail(email);
-    const list = loadSavedGmailAccounts();
-    return list.find((a) => a.email === norm) || null;
-  } catch {
-    return null;
-  }
-}
-
-function loadUserRootFromStorage(email: string, fallbackName: string): TrackerRootState {
-  try {
-    const raw = window.localStorage.getItem(getUserStorageKey(email));
-    if (!raw) return createInitialRootState(fallbackName);
-    const parsed = JSON.parse(raw) as Partial<TrackerRootState>;
-    const workspaces =
-      Array.isArray(parsed.workspaces) && parsed.workspaces.length > 0
-        ? parsed.workspaces.map((w, idx) =>
-            normalizeWorkspace(w, w?.id || `ws_${idx + 1}`, w?.name || `Ruang ${idx + 1}`),
-          )
-        : [createEmptyWorkspace('ws_personal', 'Keuangan Pribadi')];
-    const activeId = workspaces.some((w) => w.id === parsed.activeWorkspaceId)
-      ? (parsed.activeWorkspaceId as string)
-      : workspaces[0].id;
-    return {
-      userName: (parsed.userName || fallbackName).slice(0, 60),
-      darkMode: Boolean(parsed.darkMode),
-      simpleMode: Boolean(parsed.simpleMode),
-      activeWorkspaceId: activeId,
-      workspaces,
+  if (dirty.includes('profileSettings')) {
+    payload.profileSettings = {
+      userName: nextRoot.userName,
+      darkMode: nextRoot.darkMode,
+      simpleMode: nextRoot.simpleMode,
+      language: nextRoot.language,
+      businessMode: nextRoot.businessMode,
+      activeWorkspaceId: nextRoot.activeWorkspaceId,
+      updatedAt: now,
     };
-  } catch {
-    return createInitialRootState(fallbackName);
   }
-}
 
-function applyTxToWallets(
-  wallets: WalletAccount[],
-  tx: TransactionItem,
-  direction: 1 | -1,
-): WalletAccount[] {
-  return wallets.map((w) => {
-    if (tx.type === 'expense' && w.id === tx.walletId) {
-      return {
-        ...w,
-        balance: w.balance - tx.amount * direction,
-        updatedAt: new Date().toISOString(),
-      };
-    }
-    if (tx.type === 'income' && w.id === tx.walletId) {
-      return {
-        ...w,
-        balance: w.balance + tx.amount * direction,
-        updatedAt: new Date().toISOString(),
-      };
-    }
-    if (tx.type === 'transfer') {
-      if (w.id === tx.walletId) {
-        return {
-          ...w,
-          balance: w.balance - tx.amount * direction,
-          updatedAt: new Date().toISOString(),
-        };
-      }
-      if (tx.toWalletId && w.id === tx.toWalletId) {
-        return {
-          ...w,
-          balance: w.balance + tx.amount * direction,
-          updatedAt: new Date().toISOString(),
-        };
-      }
-    }
-    return w;
-  });
+  if (dirty.includes('wallets')) {
+    const byWorkspace: Record<string, WalletAccount[]> = {};
+    const historyByWorkspace: Record<string, WorkspaceData['walletHistory']> = {};
+    const lockByWorkspace: Record<string, boolean> = {};
+    nextRoot.workspaces.forEach((ws) => {
+      byWorkspace[ws.id] = ws.wallets;
+      historyByWorkspace[ws.id] = ws.walletHistory;
+      lockByWorkspace[ws.id] = ws.walletEditLocked;
+    });
+    payload.wallets = {
+      byWorkspace,
+      historyByWorkspace,
+      lockByWorkspace,
+      updatedAt: now,
+    };
+  }
+
+  if (dirty.includes('transactions')) {
+    const byWorkspace: Record<string, TransactionItem[]> = {};
+    nextRoot.workspaces.forEach((ws) => {
+      byWorkspace[ws.id] = ws.transactions;
+    });
+    payload.transactions = {
+      byWorkspace,
+      updatedAt: now,
+    };
+  }
+
+  if (dirty.includes('categories')) {
+    payload.categories = {
+      customCategories: nextRoot.customCategories,
+      updatedAt: now,
+    };
+  }
+
+  if (dirty.includes('widgetSettings')) {
+    payload.widgetSettings = {
+      ...nextRoot.widgetSettings,
+      updatedAt: now,
+    };
+  }
+
+  if (dirty.includes('workspaces')) {
+    payload.workspaces = {
+      list: nextRoot.workspaces.map(
+        ({ wallets: _w, walletHistory: _wh, walletEditLocked: _wl, transactions: _tx, ...meta }) =>
+          meta,
+      ),
+      updatedAt: now,
+    };
+  }
+
+  return payload;
 }
 
 export interface NotificationAlert {
@@ -249,169 +328,331 @@ export interface NotificationAlert {
 }
 
 export function useTrackerStore() {
-  const [savedGmails, setSavedGmails] = useState<GmailAccountProfile[]>(() =>
-    loadSavedGmailAccounts(),
-  );
-  const [activeGmail, setActiveGmail] = useState<GmailAccountProfile | null>(() =>
-    loadActiveGmailSession(),
-  );
-  const [root, setRoot] = useState<TrackerRootState>(() => {
-    const active = loadActiveGmailSession();
-    return active
-      ? loadUserRootFromStorage(active.email, active.name)
-      : createInitialRootState('Teman Hemat');
-  });
+  const [firebaseRevision, setFirebaseRevision] = useState(0);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [activeGmail, setActiveGmail] = useState<GmailAccountProfile | null>(null);
+  const [root, setRoot] = useState<TrackerRootState>(() => createInitialRootState('Teman Hemat'));
 
   const rootRef = useRef(root);
   rootRef.current = root;
   const activeGmailRef = useRef(activeGmail);
   activeGmailRef.current = activeGmail;
+  const autoDepositsCheckedForUidRef = useRef<string | null>(null);
+
+  const firebaseState = useMemo(() => {
+    void firebaseRevision;
+    return getFirebaseServices();
+  }, [firebaseRevision]);
+
+  const refreshFirebaseConfig = useCallback(() => {
+    setFirebaseRevision((r) => r + 1);
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', root.darkMode);
   }, [root.darkMode]);
 
+  // Listen to Firebase Auth state & bind real-time Firestore onSnapshot listener
   useEffect(() => {
-    if (!activeGmail) return;
-    // Process any due Auto-Deposit rules when session/workspace becomes active
-    setRoot((prev) => {
-      let anyChanged = false;
-      const updated = prev.workspaces.map((ws) => {
-        const nextWs = processDueAutoDeposits(ws);
-        if (nextWs !== ws) anyChanged = true;
-        return nextWs;
-      });
-      return anyChanged ? { ...prev, workspaces: updated } : prev;
-    });
-  }, [activeGmail]);
-
-  useEffect(() => {
-    if (!activeGmail) return;
-    try {
-      window.localStorage.setItem(getUserStorageKey(activeGmail.email), JSON.stringify(root));
-    } catch {
-      // Ignore storage quota errors gracefully
+    if (!firebaseState.configured) {
+      setAuthLoading(false);
+      setActiveGmail(null);
+      setSyncLoading(false);
+      setSyncError(null);
+      setRoot(createInitialRootState('Teman Hemat'));
+      return;
     }
-  }, [activeGmail, root]);
 
-  const loginWithGmail = useCallback(
-    (emailInput: string, nameInput?: string, avatarUrl?: string) => {
-      const email = normalizeGmail(emailInput);
-      if (!email || !email.endsWith('@gmail.com')) {
-        return { ok: false, error: 'Gunakan alamat email @gmail.com yang valid.' };
+    setAuthLoading(true);
+    let unsubscribeFirestore: (() => void) | null = null;
+
+    const unsubscribeAuth = subscribeFirebaseAuth((fbUser) => {
+      if (unsubscribeFirestore) {
+        unsubscribeFirestore();
+        unsubscribeFirestore = null;
       }
 
-      const existing = loadSavedGmailAccounts();
-      const matched = existing.find((a) => a.email === email);
-      const displayName =
-        (nameInput && nameInput.trim()) ||
-        matched?.name ||
-        email
-          .split('@')[0]
-          .replace(/[._-]+/g, ' ')
-          .replace(/\b\w/g, (ch) => ch.toUpperCase());
+      if (!fbUser) {
+        autoDepositsCheckedForUidRef.current = null;
+        setActiveGmail(null);
+        setSyncLoading(false);
+        setSyncError(null);
+        setRoot(createInitialRootState('Teman Hemat'));
+        setAuthLoading(false);
+        return;
+      }
+
+      const fallbackName =
+        fbUser.displayName?.trim() ||
+        (fbUser.email ? fbUser.email.split('@')[0] : 'Teman Hemat');
 
       const profile: GmailAccountProfile = {
-        email,
-        name: displayName.slice(0, 60),
-        avatarUrl: avatarUrl || matched?.avatarUrl,
+        uid: fbUser.uid,
+        email: fbUser.email || '',
+        name: fallbackName,
+        avatarUrl: fbUser.photoURL || undefined,
+        provider: fbUser.providerData.some((p) => p.providerId === 'google.com')
+          ? 'google'
+          : 'password',
         lastLoginAt: new Date().toISOString(),
       };
 
-      const updatedList = [profile, ...existing.filter((a) => a.email !== email)];
-      saveGmailAccounts(updatedList);
-      setSavedGmails(updatedList);
-
-      try {
-        window.localStorage.setItem(ACTIVE_GMAIL_KEY, email);
-      } catch {
-        // Ignore
-      }
-
-      const loadedRoot = loadUserRootFromStorage(email, profile.name);
-      if (nameInput && nameInput.trim()) {
-        loadedRoot.userName = profile.name;
-      }
       setActiveGmail(profile);
-      setRoot(loadedRoot);
-      try {
-        window.localStorage.setItem(getUserStorageKey(email), JSON.stringify(loadedRoot));
-      } catch {
-        // Ignore
+      setAuthLoading(false);
+      setSyncLoading(true);
+      setSyncError(null);
+
+      void ensureCleanSlateUserDocs(fbUser)
+        .then(() => {
+          unsubscribeFirestore = subscribeUserSections(
+            fbUser.uid,
+            (sections) => {
+              const hydrated = hydrateRootFromSections(sections, profile.name);
+              setRoot(hydrated);
+              setSyncLoading(false);
+              setSyncError(null);
+
+              // Run due Auto-Deposit rules once per session login
+              if (autoDepositsCheckedForUidRef.current !== fbUser.uid) {
+                autoDepositsCheckedForUidRef.current = fbUser.uid;
+                let anyChanged = false;
+                const updatedWorkspaces = hydrated.workspaces.map((ws) => {
+                  const nextWs = processDueAutoDeposits(ws);
+                  if (nextWs !== ws) anyChanged = true;
+                  return nextWs;
+                });
+                if (anyChanged) {
+                  const nextRoot = { ...hydrated, workspaces: updatedWorkspaces };
+                  setRoot(nextRoot);
+                  const batchPayload = serializeSections(nextRoot, [
+                    'wallets',
+                    'transactions',
+                    'workspaces',
+                  ]);
+                  void saveUserSectionsBatch(fbUser.uid, batchPayload).catch((e) => {
+                    console.error('Auto-deposit sync error:', e);
+                  });
+                }
+              }
+            },
+            (errMsg) => {
+              setSyncLoading(false);
+              setSyncError(errMsg);
+            },
+          );
+        })
+        .catch((err: unknown) => {
+          console.error('Firestore init error:', err);
+          setSyncLoading(false);
+          setSyncError(
+            err instanceof Error
+              ? err.message
+              : 'Gagal menyiapkan dokumen Cloud Firestore.',
+          );
+        });
+    });
+
+    return () => {
+      unsubscribeAuth();
+      if (unsubscribeFirestore) unsubscribeFirestore();
+    };
+  }, [firebaseState.configured, firebaseState.config]);
+
+  const commitRootChange = useCallback(
+    (
+      updater: (prev: TrackerRootState) => TrackerRootState,
+      dirtySections: FirestoreSectionName[],
+    ) => {
+      const nextRoot = updater(rootRef.current);
+      rootRef.current = nextRoot;
+      setRoot(nextRoot);
+
+      const uid = activeGmailRef.current?.uid;
+      if (uid) {
+        const batchPayload = serializeSections(nextRoot, dirtySections);
+        void saveUserSectionsBatch(uid, batchPayload).catch((err) => {
+          console.error('Firestore save error:', err);
+          setSyncError(
+            err instanceof Error
+              ? err.message
+              : 'Gagal menyimpan perubahan ke Cloud Firestore.',
+          );
+        });
       }
-      return { ok: true };
     },
     [],
   );
 
-  const logoutGmail = useCallback(() => {
-    try {
-      window.localStorage.removeItem(ACTIVE_GMAIL_KEY);
-    } catch {
-      // Ignore
-    }
-    setSavedGmails(loadSavedGmailAccounts());
-    setActiveGmail(null);
-    setRoot(createInitialRootState('Teman Hemat'));
+  const logoutGmail = useCallback(async () => {
+    await signOutFirebase();
   }, []);
 
-  const removeSavedGmail = useCallback((email: string) => {
-    const norm = normalizeGmail(email);
-    const updated = loadSavedGmailAccounts().filter((a) => a.email !== norm);
-    saveGmailAccounts(updated);
-    setSavedGmails(updated);
-  }, []);
+  const categories = useMemo(
+    () => [...DEFAULT_CATEGORIES, ...root.customCategories],
+    [root.customCategories],
+  );
 
   const workspace = useMemo(
     () => root.workspaces.find((w) => w.id === root.activeWorkspaceId) || root.workspaces[0],
     [root.activeWorkspaceId, root.workspaces],
   );
 
-  const updateActiveWorkspace = useCallback((updater: (ws: WorkspaceData) => WorkspaceData) => {
-    setRoot((prev) => ({
-      ...prev,
-      workspaces: prev.workspaces.map((ws) =>
-        ws.id === prev.activeWorkspaceId ? updater(ws) : ws,
-      ),
-    }));
-  }, []);
+  const updateActiveWorkspace = useCallback(
+    (
+      updater: (ws: WorkspaceData) => WorkspaceData,
+      dirtySections: FirestoreSectionName[] = ['workspaces'],
+    ) => {
+      commitRootChange(
+        (prev) => ({
+          ...prev,
+          workspaces: prev.workspaces.map((ws) =>
+            ws.id === prev.activeWorkspaceId ? updater(ws) : ws,
+          ),
+        }),
+        dirtySections,
+      );
+    },
+    [commitRootChange],
+  );
 
+  // Profile & Theme Settings
   const toggleDarkMode = useCallback(() => {
-    setRoot((prev) => ({ ...prev, darkMode: !prev.darkMode }));
-  }, []);
+    commitRootChange(
+      (prev) => ({ ...prev, darkMode: !prev.darkMode }),
+      ['profileSettings'],
+    );
+  }, [commitRootChange]);
 
   const toggleSimpleMode = useCallback(() => {
-    setRoot((prev) => ({ ...prev, simpleMode: !prev.simpleMode }));
-  }, []);
+    commitRootChange(
+      (prev) => ({ ...prev, simpleMode: !prev.simpleMode }),
+      ['profileSettings'],
+    );
+  }, [commitRootChange]);
 
-  const setUserName = useCallback((name: string) => {
-    const clean = name.trim().slice(0, 60);
-    if (!clean) return;
-    setRoot((prev) => ({ ...prev, userName: clean }));
-    if (activeGmailRef.current) {
-      const email = activeGmailRef.current.email;
-      const updatedProfile: GmailAccountProfile = { ...activeGmailRef.current, name: clean };
-      setActiveGmail(updatedProfile);
-      const list = loadSavedGmailAccounts().map((a) => (a.email === email ? updatedProfile : a));
-      saveGmailAccounts(list);
-      setSavedGmails(list);
-    }
-  }, []);
+  const setLanguage = useCallback(
+    (language: 'id' | 'en') => {
+      commitRootChange(
+        (prev) => ({ ...prev, language }),
+        ['profileSettings'],
+      );
+    },
+    [commitRootChange],
+  );
 
-  const switchWorkspace = useCallback((workspaceId: string) => {
-    setRoot((prev) => ({ ...prev, activeWorkspaceId: workspaceId }));
-  }, []);
+  const toggleBusinessMode = useCallback(() => {
+    commitRootChange(
+      (prev) => ({ ...prev, businessMode: !prev.businessMode }),
+      ['profileSettings'],
+    );
+  }, [commitRootChange]);
 
-  const createWorkspace = useCallback((name: string) => {
-    const clean = name.trim().slice(0, 60);
-    if (!clean) return;
-    const newWs = createEmptyWorkspace(`ws_${Date.now()}`, clean);
-    setRoot((prev) => ({
-      ...prev,
-      activeWorkspaceId: newWs.id,
-      workspaces: [...prev.workspaces, newWs],
-    }));
-  }, []);
+  const setUserName = useCallback(
+    (name: string) => {
+      const clean = name.trim().slice(0, 60);
+      if (!clean) return;
+      commitRootChange(
+        (prev) => ({ ...prev, userName: clean }),
+        ['profileSettings'],
+      );
+      if (activeGmailRef.current) {
+        setActiveGmail({ ...activeGmailRef.current, name: clean });
+      }
+    },
+    [commitRootChange],
+  );
+
+  const switchWorkspace = useCallback(
+    (workspaceId: string) => {
+      commitRootChange(
+        (prev) => ({ ...prev, activeWorkspaceId: workspaceId }),
+        ['profileSettings'],
+      );
+    },
+    [commitRootChange],
+  );
+
+  const createWorkspace = useCallback(
+    (name: string) => {
+      const clean = name.trim().slice(0, 60);
+      if (!clean) return;
+      const newWs = createEmptyWorkspace(`ws_${Date.now()}`, clean);
+      commitRootChange(
+        (prev) => ({
+          ...prev,
+          activeWorkspaceId: newWs.id,
+          workspaces: [...prev.workspaces, newWs],
+        }),
+        ['profileSettings', 'wallets', 'transactions', 'workspaces'],
+      );
+    },
+    [commitRootChange],
+  );
+
+  // Custom Categories with Emoji
+  const addCustomCategory = useCallback(
+    (input: { name: string; type: 'expense' | 'income'; emoji: string }) => {
+      const clean = input.name.trim().slice(0, 40);
+      if (!clean) return;
+      const created: CategoryItem = {
+        id: `cat_custom_${Date.now()}`,
+        name: clean,
+        type: input.type,
+        icon: input.type === 'income' ? 'wallet' : 'shopping-bag',
+        emoji: input.emoji.trim() || (input.type === 'income' ? '💵' : '🏷️'),
+        isCustom: true,
+        colorClass:
+          input.type === 'income'
+            ? 'text-emerald-700 dark:text-emerald-300'
+            : 'text-blue-700 dark:text-blue-300',
+        bgClass:
+          input.type === 'income'
+            ? 'bg-emerald-50 dark:bg-emerald-950/50'
+            : 'bg-blue-50 dark:bg-blue-950/50',
+      };
+      commitRootChange(
+        (prev) => ({
+          ...prev,
+          customCategories: [...prev.customCategories, created],
+        }),
+        ['categories'],
+      );
+    },
+    [commitRootChange],
+  );
+
+  const deleteCustomCategory = useCallback(
+    (categoryId: string) => {
+      commitRootChange(
+        (prev) => ({
+          ...prev,
+          customCategories: prev.customCategories.filter((c) => c.id !== categoryId),
+        }),
+        ['categories'],
+      );
+    },
+    [commitRootChange],
+  );
+
+  // Widget iOS Settings
+  const updateWidgetSettings = useCallback(
+    (patch: Partial<WidgetSettings>) => {
+      commitRootChange(
+        (prev) => ({
+          ...prev,
+          widgetSettings: {
+            ...prev.widgetSettings,
+            ...patch,
+            updatedAt: new Date().toISOString(),
+          },
+        }),
+        ['widgetSettings'],
+      );
+    },
+    [commitRootChange],
+  );
 
   // Wallets
   const addWallet = useCallback(
@@ -422,22 +663,25 @@ export function useTrackerStore() {
         id: `wal_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
         updatedAt: now,
       };
-      updateActiveWorkspace((ws) => ({
-        ...ws,
-        wallets: [...ws.wallets, newWallet],
-        walletHistory: [
-          {
-            id: `wh_${Date.now()}`,
-            walletId: newWallet.id,
-            walletName: newWallet.name,
-            previousBalance: 0,
-            newBalance: newWallet.balance,
-            note: 'Rekening baru ditambahkan',
-            timestamp: now,
-          },
-          ...ws.walletHistory,
-        ].slice(0, 50),
-      }));
+      updateActiveWorkspace(
+        (ws) => ({
+          ...ws,
+          wallets: [...ws.wallets, newWallet],
+          walletHistory: [
+            {
+              id: `wh_${Date.now()}`,
+              walletId: newWallet.id,
+              walletName: newWallet.name,
+              previousBalance: 0,
+              newBalance: newWallet.balance,
+              note: 'Rekening baru ditambahkan',
+              timestamp: now,
+            },
+            ...ws.walletHistory,
+          ].slice(0, 50),
+        }),
+        ['wallets'],
+      );
       return newWallet;
     },
     [updateActiveWorkspace],
@@ -449,56 +693,66 @@ export function useTrackerStore() {
       updates: Partial<Pick<WalletAccount, 'name' | 'institution' | 'group' | 'balance'>>,
     ) => {
       const now = new Date().toISOString();
-      updateActiveWorkspace((ws) => {
-        if (ws.walletEditLocked) return ws;
-        const target = ws.wallets.find((w) => w.id === walletId);
-        if (!target) return ws;
-        const nextBalance = typeof updates.balance === 'number' ? updates.balance : target.balance;
-        const nextName = updates.name ?? target.name;
-        const balanceChanged = nextBalance !== target.balance;
-        return {
-          ...ws,
-          wallets: ws.wallets.map((w) =>
-            w.id === walletId ? { ...w, ...updates, balance: nextBalance, updatedAt: now } : w,
-          ),
-          walletHistory: balanceChanged
-            ? [
-                {
-                  id: `wh_${Date.now()}`,
-                  walletId,
-                  walletName: nextName,
-                  previousBalance: target.balance,
-                  newBalance: nextBalance,
-                  note: 'Penyesuaian saldo manual',
-                  timestamp: now,
-                },
-                ...ws.walletHistory,
-              ].slice(0, 50)
-            : ws.walletHistory,
-        };
-      });
+      updateActiveWorkspace(
+        (ws) => {
+          if (ws.walletEditLocked) return ws;
+          const target = ws.wallets.find((w) => w.id === walletId);
+          if (!target) return ws;
+          const nextBalance =
+            typeof updates.balance === 'number' ? updates.balance : target.balance;
+          const nextName = updates.name ?? target.name;
+          const balanceChanged = nextBalance !== target.balance;
+          return {
+            ...ws,
+            wallets: ws.wallets.map((w) =>
+              w.id === walletId ? { ...w, ...updates, balance: nextBalance, updatedAt: now } : w,
+            ),
+            walletHistory: balanceChanged
+              ? [
+                  {
+                    id: `wh_${Date.now()}`,
+                    walletId,
+                    walletName: nextName,
+                    previousBalance: target.balance,
+                    newBalance: nextBalance,
+                    note: 'Penyesuaian saldo manual',
+                    timestamp: now,
+                  },
+                  ...ws.walletHistory,
+                ].slice(0, 50)
+              : ws.walletHistory,
+          };
+        },
+        ['wallets'],
+      );
     },
     [updateActiveWorkspace],
   );
 
   const deleteWallet = useCallback(
     (walletId: string) => {
-      updateActiveWorkspace((ws) => {
-        if (ws.walletEditLocked) return ws;
-        return {
-          ...ws,
-          wallets: ws.wallets.filter((w) => w.id !== walletId),
-        };
-      });
+      updateActiveWorkspace(
+        (ws) => {
+          if (ws.walletEditLocked) return ws;
+          return {
+            ...ws,
+            wallets: ws.wallets.filter((w) => w.id !== walletId),
+          };
+        },
+        ['wallets'],
+      );
     },
     [updateActiveWorkspace],
   );
 
   const toggleWalletEditLock = useCallback(() => {
-    updateActiveWorkspace((ws) => ({
-      ...ws,
-      walletEditLocked: !ws.walletEditLocked,
-    }));
+    updateActiveWorkspace(
+      (ws) => ({
+        ...ws,
+        walletEditLocked: !ws.walletEditLocked,
+      }),
+      ['wallets'],
+    );
   }, [updateActiveWorkspace]);
 
   // Transactions
@@ -514,11 +768,14 @@ export function useTrackerStore() {
         recordedBy: recorder,
         id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       };
-      updateActiveWorkspace((ws) => ({
-        ...ws,
-        transactions: [newTx, ...ws.transactions],
-        wallets: applyTxToWallets(ws.wallets, newTx, 1),
-      }));
+      updateActiveWorkspace(
+        (ws) => ({
+          ...ws,
+          transactions: [newTx, ...ws.transactions],
+          wallets: applyTxToWallets(ws.wallets, newTx, 1),
+        }),
+        ['wallets', 'transactions'],
+      );
       return newTx;
     },
     [updateActiveWorkspace, workspace.activeMemberName],
@@ -526,39 +783,44 @@ export function useTrackerStore() {
 
   const updateTransaction = useCallback(
     (updated: TransactionItem) => {
-      const editor =
-        workspace.activeMemberName || rootRef.current.userName || 'Kamu';
-      updateActiveWorkspace((ws) => {
-        const oldTx = ws.transactions.find((t) => t.id === updated.id);
-        let nextWallets = ws.wallets;
-        if (oldTx) nextWallets = applyTxToWallets(nextWallets, oldTx, -1);
-        const withMeta: TransactionItem = {
-          ...updated,
-          recordedBy: oldTx?.recordedBy || updated.recordedBy || editor,
-          updatedBy: editor,
-        };
-        nextWallets = applyTxToWallets(nextWallets, withMeta, 1);
-        return {
-          ...ws,
-          wallets: nextWallets,
-          transactions: ws.transactions.map((t) => (t.id === updated.id ? withMeta : t)),
-        };
-      });
+      const editor = workspace.activeMemberName || rootRef.current.userName || 'Kamu';
+      updateActiveWorkspace(
+        (ws) => {
+          const oldTx = ws.transactions.find((t) => t.id === updated.id);
+          let nextWallets = ws.wallets;
+          if (oldTx) nextWallets = applyTxToWallets(nextWallets, oldTx, -1);
+          const withMeta: TransactionItem = {
+            ...updated,
+            recordedBy: oldTx?.recordedBy || updated.recordedBy || editor,
+            updatedBy: editor,
+          };
+          nextWallets = applyTxToWallets(nextWallets, withMeta, 1);
+          return {
+            ...ws,
+            wallets: nextWallets,
+            transactions: ws.transactions.map((t) => (t.id === updated.id ? withMeta : t)),
+          };
+        },
+        ['wallets', 'transactions'],
+      );
     },
     [updateActiveWorkspace, workspace.activeMemberName],
   );
 
   const deleteTransaction = useCallback(
     (txId: string) => {
-      updateActiveWorkspace((ws) => {
-        const target = ws.transactions.find((t) => t.id === txId);
-        if (!target) return ws;
-        return {
-          ...ws,
-          wallets: applyTxToWallets(ws.wallets, target, -1),
-          transactions: ws.transactions.filter((t) => t.id !== txId),
-        };
-      });
+      updateActiveWorkspace(
+        (ws) => {
+          const target = ws.transactions.find((t) => t.id === txId);
+          if (!target) return ws;
+          return {
+            ...ws,
+            wallets: applyTxToWallets(ws.wallets, target, -1),
+            transactions: ws.transactions.filter((t) => t.id !== txId),
+          };
+        },
+        ['wallets', 'transactions'],
+      );
     },
     [updateActiveWorkspace],
   );
@@ -609,35 +871,38 @@ export function useTrackerStore() {
   const topUpGoal = useCallback(
     (goalId: string, amount: number, sourceWalletId?: string) => {
       if (amount <= 0) return;
-      updateActiveWorkspace((ws) => {
-        const goal = ws.goals.find((g) => g.id === goalId);
-        if (!goal) return ws;
-        let nextWallets = ws.wallets;
-        let nextTxs = ws.transactions;
-        if (sourceWalletId) {
-          const tx: TransactionItem = {
-            id: `tx_goal_${Date.now()}`,
-            type: 'expense',
-            amount,
-            title: `Setoran Target: ${goal.title}`,
-            categoryId: 'cat_bills',
-            walletId: sourceWalletId,
-            date: getTodayYMD(),
-            time: getCurrentTimeHM(),
-            notes: 'Dialokasikan ke target tabungan',
+      updateActiveWorkspace(
+        (ws) => {
+          const goal = ws.goals.find((g) => g.id === goalId);
+          if (!goal) return ws;
+          let nextWallets = ws.wallets;
+          let nextTxs = ws.transactions;
+          if (sourceWalletId) {
+            const tx: TransactionItem = {
+              id: `tx_goal_${Date.now()}`,
+              type: 'expense',
+              amount,
+              title: `Setoran Target: ${goal.title}`,
+              categoryId: 'cat_bills',
+              walletId: sourceWalletId,
+              date: getTodayYMD(),
+              time: getCurrentTimeHM(),
+              notes: 'Dialokasikan ke target tabungan',
+            };
+            nextWallets = applyTxToWallets(nextWallets, tx, 1);
+            nextTxs = [tx, ...nextTxs];
+          }
+          return {
+            ...ws,
+            wallets: nextWallets,
+            transactions: nextTxs,
+            goals: ws.goals.map((g) =>
+              g.id === goalId ? { ...g, currentAmount: g.currentAmount + amount } : g,
+            ),
           };
-          nextWallets = applyTxToWallets(nextWallets, tx, 1);
-          nextTxs = [tx, ...nextTxs];
-        }
-        return {
-          ...ws,
-          wallets: nextWallets,
-          transactions: nextTxs,
-          goals: ws.goals.map((g) =>
-            g.id === goalId ? { ...g, currentAmount: g.currentAmount + amount } : g,
-          ),
-        };
-      });
+        },
+        ['wallets', 'transactions', 'workspaces'],
+      );
     },
     [updateActiveWorkspace],
   );
@@ -656,23 +921,29 @@ export function useTrackerStore() {
         ...input,
         id: `auto_${Date.now()}`,
       };
-      updateActiveWorkspace((ws) => processDueAutoDeposits({
-        ...ws,
-        autoDeposits: [...ws.autoDeposits, created],
-      }));
+      updateActiveWorkspace(
+        (ws) =>
+          processDueAutoDeposits({
+            ...ws,
+            autoDeposits: [...ws.autoDeposits, created],
+          }),
+        ['wallets', 'transactions', 'workspaces'],
+      );
     },
     [updateActiveWorkspace],
   );
 
   const toggleAutoDeposit = useCallback(
     (ruleId: string) => {
-      updateActiveWorkspace((ws) =>
-        processDueAutoDeposits({
-          ...ws,
-          autoDeposits: ws.autoDeposits.map((r) =>
-            r.id === ruleId ? { ...r, enabled: !r.enabled } : r,
-          ),
-        }),
+      updateActiveWorkspace(
+        (ws) =>
+          processDueAutoDeposits({
+            ...ws,
+            autoDeposits: ws.autoDeposits.map((r) =>
+              r.id === ruleId ? { ...r, enabled: !r.enabled } : r,
+            ),
+          }),
+        ['wallets', 'transactions', 'workspaces'],
       );
     },
     [updateActiveWorkspace],
@@ -692,30 +963,33 @@ export function useTrackerStore() {
     (ruleId: string) => {
       const now = new Date();
       const currentYM = toMonthKey(now.getFullYear(), now.getMonth());
-      updateActiveWorkspace((ws) => {
-        const rule = ws.autoDeposits.find((r) => r.id === ruleId);
-        if (!rule || rule.amount <= 0) return ws;
-        const tx: TransactionItem = {
-          id: `tx_auto_now_${Date.now()}`,
-          type: 'income',
-          amount: rule.amount,
-          title: `${rule.title} (Auto-Deposit)`,
-          categoryId: rule.categoryId || 'cat_salary',
-          walletId: rule.walletId,
-          date: getTodayYMD(),
-          time: getCurrentTimeHM(),
-          notes: `Pemasukan rutin otomatis (tgl ${rule.dayOfMonth})`,
-          recordedBy: 'Auto-Deposit',
-        };
-        return {
-          ...ws,
-          wallets: applyTxToWallets(ws.wallets, tx, 1),
-          transactions: [tx, ...ws.transactions],
-          autoDeposits: ws.autoDeposits.map((r) =>
-            r.id === ruleId ? { ...r, lastProcessedMonth: currentYM } : r,
-          ),
-        };
-      });
+      updateActiveWorkspace(
+        (ws) => {
+          const rule = ws.autoDeposits.find((r) => r.id === ruleId);
+          if (!rule || rule.amount <= 0) return ws;
+          const tx: TransactionItem = {
+            id: `tx_auto_now_${Date.now()}`,
+            type: 'income',
+            amount: rule.amount,
+            title: `${rule.title} (Auto-Deposit)`,
+            categoryId: rule.categoryId || 'cat_salary',
+            walletId: rule.walletId,
+            date: getTodayYMD(),
+            time: getCurrentTimeHM(),
+            notes: `Pemasukan rutin otomatis (tgl ${rule.dayOfMonth})`,
+            recordedBy: 'Auto-Deposit',
+          };
+          return {
+            ...ws,
+            wallets: applyTxToWallets(ws.wallets, tx, 1),
+            transactions: [tx, ...ws.transactions],
+            autoDeposits: ws.autoDeposits.map((r) =>
+              r.id === ruleId ? { ...r, lastProcessedMonth: currentYM } : r,
+            ),
+          };
+        },
+        ['wallets', 'transactions', 'workspaces'],
+      );
     },
     [updateActiveWorkspace],
   );
@@ -780,40 +1054,43 @@ export function useTrackerStore() {
   const payCreditCard = useCallback(
     (cardId: string, amount: number, walletId?: string) => {
       if (amount <= 0) return;
-      updateActiveWorkspace((ws) => {
-        const card = ws.creditCards.find((c) => c.id === cardId);
-        if (!card) return ws;
-        const paid = Math.min(amount, card.currentUsage);
-        let nextWallets = ws.wallets;
-        let nextTxs = ws.transactions;
-        if (walletId) {
-          const tx: TransactionItem = {
-            id: `tx_cc_${Date.now()}`,
-            type: 'expense',
-            amount: paid,
-            title: `Bayar Tagihan ${card.name}`,
-            categoryId: 'cat_bills',
-            walletId,
-            date: getTodayYMD(),
-            time: getCurrentTimeHM(),
-            notes: `Pembayaran kartu kredit ${card.bank}`,
+      updateActiveWorkspace(
+        (ws) => {
+          const card = ws.creditCards.find((c) => c.id === cardId);
+          if (!card) return ws;
+          const paid = Math.min(amount, card.currentUsage);
+          let nextWallets = ws.wallets;
+          let nextTxs = ws.transactions;
+          if (walletId) {
+            const tx: TransactionItem = {
+              id: `tx_cc_${Date.now()}`,
+              type: 'expense',
+              amount: paid,
+              title: `Bayar Tagihan ${card.name}`,
+              categoryId: 'cat_bills',
+              walletId,
+              date: getTodayYMD(),
+              time: getCurrentTimeHM(),
+              notes: `Pembayaran kartu kredit ${card.bank}`,
+            };
+            nextWallets = applyTxToWallets(nextWallets, tx, 1);
+            nextTxs = [tx, ...nextTxs];
+          }
+          const now = new Date();
+          const ym = toMonthKey(now.getFullYear(), now.getMonth());
+          return {
+            ...ws,
+            wallets: nextWallets,
+            transactions: nextTxs,
+            creditCards: ws.creditCards.map((c) =>
+              c.id === cardId
+                ? { ...c, currentUsage: Math.max(0, c.currentUsage - paid), lastPaidMonth: ym }
+                : c,
+            ),
           };
-          nextWallets = applyTxToWallets(nextWallets, tx, 1);
-          nextTxs = [tx, ...nextTxs];
-        }
-        const now = new Date();
-        const ym = toMonthKey(now.getFullYear(), now.getMonth());
-        return {
-          ...ws,
-          wallets: nextWallets,
-          transactions: nextTxs,
-          creditCards: ws.creditCards.map((c) =>
-            c.id === cardId
-              ? { ...c, currentUsage: Math.max(0, c.currentUsage - paid), lastPaidMonth: ym }
-              : c,
-          ),
-        };
-      });
+        },
+        ['wallets', 'transactions', 'workspaces'],
+      );
     },
     [updateActiveWorkspace],
   );
@@ -840,41 +1117,44 @@ export function useTrackerStore() {
   const payDebtInstallment = useCallback(
     (debtId: string, amount: number, walletId?: string) => {
       if (amount <= 0) return;
-      updateActiveWorkspace((ws) => {
-        const target = ws.debts.find((d) => d.id === debtId);
-        if (!target) return ws;
-        const applied = Math.min(amount, target.remainingAmount);
-        let nextWallets = ws.wallets;
-        let nextTxs = ws.transactions;
-        if (walletId) {
-          const tx: TransactionItem = {
-            id: `tx_dbt_${Date.now()}`,
-            type: target.kind === 'debt' ? 'expense' : 'income',
-            amount: applied,
-            title:
-              target.kind === 'debt'
-                ? `Cicilan Utang: ${target.title}`
-                : `Pelunasan Piutang: ${target.title}`,
-            categoryId: target.kind === 'debt' ? 'cat_bills' : 'cat_freelance',
-            walletId,
-            date: getTodayYMD(),
-            time: getCurrentTimeHM(),
-            notes: `Pihak terkait: ${target.counterparty}`,
+      updateActiveWorkspace(
+        (ws) => {
+          const target = ws.debts.find((d) => d.id === debtId);
+          if (!target) return ws;
+          const applied = Math.min(amount, target.remainingAmount);
+          let nextWallets = ws.wallets;
+          let nextTxs = ws.transactions;
+          if (walletId) {
+            const tx: TransactionItem = {
+              id: `tx_dbt_${Date.now()}`,
+              type: target.kind === 'debt' ? 'expense' : 'income',
+              amount: applied,
+              title:
+                target.kind === 'debt'
+                  ? `Cicilan Utang: ${target.title}`
+                  : `Pelunasan Piutang: ${target.title}`,
+              categoryId: target.kind === 'debt' ? 'cat_bills' : 'cat_freelance',
+              walletId,
+              date: getTodayYMD(),
+              time: getCurrentTimeHM(),
+              notes: `Pihak terkait: ${target.counterparty}`,
+            };
+            nextWallets = applyTxToWallets(nextWallets, tx, 1);
+            nextTxs = [tx, ...nextTxs];
+          }
+          return {
+            ...ws,
+            wallets: nextWallets,
+            transactions: nextTxs,
+            debts: ws.debts.map((d) =>
+              d.id === debtId
+                ? { ...d, remainingAmount: Math.max(0, d.remainingAmount - applied) }
+                : d,
+            ),
           };
-          nextWallets = applyTxToWallets(nextWallets, tx, 1);
-          nextTxs = [tx, ...nextTxs];
-        }
-        return {
-          ...ws,
-          wallets: nextWallets,
-          transactions: nextTxs,
-          debts: ws.debts.map((d) =>
-            d.id === debtId
-              ? { ...d, remainingAmount: Math.max(0, d.remainingAmount - applied) }
-              : d,
-          ),
-        };
-      });
+        },
+        ['wallets', 'transactions', 'workspaces'],
+      );
     },
     [updateActiveWorkspace],
   );
@@ -1130,9 +1410,10 @@ export function useTrackerStore() {
   // Backup / Export / Reset
   const exportBackupJson = useCallback(() => {
     const payload = {
-      app: 'Personal Finance Tracker',
-      version: 1,
-      gmailEmail: activeGmailRef.current?.email || '',
+      app: 'Mucuw Personal Finance Tracker',
+      version: 2,
+      uid: activeGmailRef.current?.uid || '',
+      email: activeGmailRef.current?.email || '',
       exportedAt: new Date().toISOString(),
       root: rootRef.current,
     };
@@ -1147,35 +1428,63 @@ export function useTrackerStore() {
     URL.revokeObjectURL(url);
   }, []);
 
-  const importBackupJson = useCallback((rawJson: string): { ok: boolean; message: string } => {
-    try {
-      const parsed = JSON.parse(rawJson);
-      const incoming = (parsed?.root || parsed) as Partial<TrackerRootState>;
-      if (!incoming || !Array.isArray(incoming.workspaces) || incoming.workspaces.length === 0) {
-        return { ok: false, message: 'Format file JSON tidak dikenali.' };
+  const importBackupJson = useCallback(
+    (rawJson: string): { ok: boolean; message: string } => {
+      try {
+        const parsed = JSON.parse(rawJson);
+        const incoming = (parsed?.root || parsed) as Partial<TrackerRootState>;
+        if (!incoming || !Array.isArray(incoming.workspaces) || incoming.workspaces.length === 0) {
+          return { ok: false, message: 'Format file JSON tidak dikenali.' };
+        }
+        const normalizedWorkspaces = incoming.workspaces.map((w, idx) =>
+          normalizeWorkspace(w, w?.id || `ws_${idx + 1}`, w?.name || `Ruang ${idx + 1}`),
+        );
+        commitRootChange(
+          () => ({
+            userName: (incoming.userName || activeGmailRef.current?.name || 'Teman Hemat').slice(
+              0,
+              60,
+            ),
+            darkMode: Boolean(incoming.darkMode),
+            simpleMode: Boolean(incoming.simpleMode),
+            language: incoming.language === 'en' ? 'en' : 'id',
+            businessMode: Boolean(incoming.businessMode),
+            activeWorkspaceId: normalizedWorkspaces.some((w) => w.id === incoming.activeWorkspaceId)
+              ? (incoming.activeWorkspaceId as string)
+              : normalizedWorkspaces[0].id,
+            customCategories: Array.isArray(incoming.customCategories)
+              ? incoming.customCategories
+              : [],
+            widgetSettings: incoming.widgetSettings
+              ? { ...createDefaultWidgetSettings(), ...incoming.widgetSettings }
+              : createDefaultWidgetSettings(),
+            workspaces: normalizedWorkspaces,
+          }),
+          [
+            'profileSettings',
+            'wallets',
+            'transactions',
+            'categories',
+            'widgetSettings',
+            'workspaces',
+          ],
+        );
+        return {
+          ok: true,
+          message: 'Data backup berhasil dipulihkan & disinkronkan ke Cloud Firestore.',
+        };
+      } catch {
+        return { ok: false, message: 'Gagal membaca file JSON. Pastikan isi file valid.' };
       }
-      const normalizedWorkspaces = incoming.workspaces.map((w, idx) =>
-        normalizeWorkspace(w, w?.id || `ws_${idx + 1}`, w?.name || `Ruang ${idx + 1}`),
-      );
-      setRoot({
-        userName: (incoming.userName || activeGmailRef.current?.name || 'Teman Hemat').slice(0, 60),
-        darkMode: Boolean(incoming.darkMode),
-        simpleMode: Boolean(incoming.simpleMode),
-        activeWorkspaceId: normalizedWorkspaces.some((w) => w.id === incoming.activeWorkspaceId)
-          ? (incoming.activeWorkspaceId as string)
-          : normalizedWorkspaces[0].id,
-        workspaces: normalizedWorkspaces,
-      });
-      return { ok: true, message: 'Data backup berhasil dipulihkan dari file JSON.' };
-    } catch {
-      return { ok: false, message: 'Gagal membaca file JSON. Pastikan isi file valid.' };
-    }
-  }, []);
+    },
+    [commitRootChange],
+  );
 
   const exportTransactionsCsv = useCallback(() => {
     const ws =
       rootRef.current.workspaces.find((w) => w.id === rootRef.current.activeWorkspaceId) ||
       rootRef.current.workspaces[0];
+    const allCats = [...DEFAULT_CATEGORIES, ...rootRef.current.customCategories];
     const header = [
       'Tanggal',
       'Jam',
@@ -1190,7 +1499,7 @@ export function useTrackerStore() {
     ];
     const rows = ws.transactions.map((t) => {
       const cat =
-        DEFAULT_CATEGORIES.find((c) => c.id === t.categoryId)?.name ||
+        allCats.find((c) => c.id === t.categoryId)?.name ||
         (t.type === 'transfer' ? 'Transfer' : 'Lainnya');
       const wal = ws.wallets.find((w) => w.id === t.walletId)?.name || '-';
       const tipe =
@@ -1227,7 +1536,10 @@ export function useTrackerStore() {
   }, []);
 
   const resetActiveWorkspace = useCallback(() => {
-    updateActiveWorkspace((ws) => createEmptyWorkspace(ws.id, ws.name));
+    updateActiveWorkspace(
+      (ws) => createEmptyWorkspace(ws.id, ws.name),
+      ['wallets', 'transactions', 'workspaces'],
+    );
   }, [updateActiveWorkspace]);
 
   // Derived Real-Time Totals & Alerts
@@ -1262,11 +1574,6 @@ export function useTrackerStore() {
       workspace.challengeCoins;
     const userLevel = Math.max(1, Math.floor(xp / 120) + 1);
 
-    // Onboarding progress (4 steps):
-    // 1. Catat transaksi pertama
-    // 2. Siram bibit: catat lagi besok
-    // 3. Atur dompet & saldo
-    // 4. Coba scan struk pakai AI
     const step1Done = workspace.transactions.length > 0;
     const step2Done = workspace.onboardingManualSteps.includes('seed_tomorrow');
     const step3Done = workspace.wallets.length > 0;
@@ -1297,7 +1604,7 @@ export function useTrackerStore() {
         )
         .reduce((s, t) => s + t.amount, 0);
       const pct = b.limitAmount > 0 ? (spent / b.limitAmount) * 100 : 0;
-      const catName = DEFAULT_CATEGORIES.find((c) => c.id === b.categoryId)?.name || 'Kategori';
+      const catName = categories.find((c) => c.id === b.categoryId)?.name || 'Kategori';
       if (pct >= 100) {
         alerts.push({
           id: `notif_bdg_${b.id}`,
@@ -1346,23 +1653,31 @@ export function useTrackerStore() {
       },
       alerts,
     };
-  }, [workspace]);
+  }, [categories, workspace]);
 
   return {
-    savedGmails,
+    firebaseConfigured: firebaseState.configured,
+    firebaseSource: firebaseState.source,
+    refreshFirebaseConfig,
+    authLoading,
+    syncLoading,
+    syncError,
     activeGmail,
-    loginWithGmail,
     logoutGmail,
-    removeSavedGmail,
     root,
     workspace,
-    categories: DEFAULT_CATEGORIES,
+    categories,
     derived,
     toggleDarkMode,
     toggleSimpleMode,
+    setLanguage,
+    toggleBusinessMode,
     setUserName,
     switchWorkspace,
     createWorkspace,
+    addCustomCategory,
+    deleteCustomCategory,
+    updateWidgetSettings,
     addWallet,
     updateWallet,
     deleteWallet,

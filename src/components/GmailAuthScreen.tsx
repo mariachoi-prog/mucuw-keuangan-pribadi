@@ -1,16 +1,26 @@
-import { CheckCircle2, Mail, Plus, ShieldCheck, Trash2, User } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Database,
+  Loader2,
+  Lock,
+  Mail,
+  ShieldCheck,
+  User,
+} from 'lucide-react';
 import { useState } from 'react';
-import userAvatarImg from '../assets/images/user_profile_avatar_1796112633252.jpg';
-import { GmailAccountProfile } from '../types/tracker';
+import {
+  mapFirebaseAuthError,
+  registerWithEmail,
+  signInWithEmail,
+  signInWithGooglePopup,
+} from '../lib/firebase';
 
 interface GmailAuthScreenProps {
-  savedGmails: GmailAccountProfile[];
-  onLoginGmail: (
-    email: string,
-    name?: string,
-    avatarUrl?: string,
-  ) => { ok: boolean; error?: string };
-  onRemoveSavedGmail: (email: string) => void;
+  firebaseConfigured: boolean;
+  firebaseSource: 'local' | 'env' | 'none';
+  authLoading: boolean;
+  onOpenFirebaseConfig: () => void;
 }
 
 function GoogleIcon() {
@@ -37,26 +47,56 @@ function GoogleIcon() {
 }
 
 export function GmailAuthScreen({
-  savedGmails,
-  onLoginGmail,
-  onRemoveSavedGmail,
+  firebaseConfigured,
+  firebaseSource,
+  authLoading,
+  onOpenFirebaseConfig,
 }: GmailAuthScreenProps) {
-  const [showPicker, setShowPicker] = useState(savedGmails.length === 0);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [nameInput, setNameInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
-  const [useIllustrationAvatar, setUseIllustrationAvatar] = useState(true);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleGoogleLogin = async () => {
+    setError(null);
+    if (!firebaseConfigured) {
+      onOpenFirebaseConfig();
+      return;
+    }
+    setBusy(true);
+    try {
+      await signInWithGooglePopup();
+    } catch (err: unknown) {
+      setError(mapFirebaseAuthError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = onLoginGmail(
-      emailInput,
-      nameInput,
-      useIllustrationAvatar ? userAvatarImg : undefined,
-    );
-    if (!res.ok && res.error) {
-      setError(res.error);
+    if (!firebaseConfigured) {
+      onOpenFirebaseConfig();
+      return;
+    }
+    if (passwordInput.length < 6) {
+      setError('Kata sandi minimal 6 karakter.');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (authMode === 'register') {
+        await registerWithEmail(nameInput, emailInput, passwordInput);
+      } else {
+        await signInWithEmail(emailInput, passwordInput);
+      }
+    } catch (err: unknown) {
+      setError(mapFirebaseAuthError(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -68,138 +108,151 @@ export function GmailAuthScreen({
           <div className="space-y-4">
             <div className="inline-flex items-center gap-2 text-xs font-semibold text-blue-100">
               <ShieldCheck className="w-4 h-4" />
-              <span>Catatan Keuangan Pribadi</span>
+              <span>Mucuw · Sinkronisasi Real-Time Firebase</span>
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
-              Atur Keuanganmu dari Rp 0 dengan Scan Struk AI
+              Catatan Keuangan & Mini POS Sinkron di HP & Laptop
             </h1>
             <p className="text-sm text-blue-100 leading-relaxed">
-              Masuk dengan akun Gmail untuk memisahkan data rekening, transaksi harian, anggaran, dan skor kesehatan keuanganmu secara otomatis.
+              Masuk dengan Google atau Email untuk menyimpan dompet, transaksi harian, kategori, dan pengaturan widget ke Cloud Firestore secara real-time.
             </p>
           </div>
 
           <div className="mt-8 space-y-2.5 text-xs text-blue-50 bg-white/10 rounded-2xl p-4">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Akun baru dimulai bersih dari Rp 0 tanpa data palsu</span>
+              <span>Akun baru dimulai bersih dari Rp 0 tanpa data dummy</span>
             </div>
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Scan struk belanja, bukti M-Banking, dan QRIS otomatis</span>
+              <span>Data terisolasi aman per akun di users/&#123;uid&#125;/...</span>
             </div>
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Data tiap akun Gmail tersimpan aman di browser ini</span>
+              <span>100% gratis di stack GitHub + Vercel + Firebase</span>
             </div>
           </div>
         </section>
 
-        {/* Panel Masuk dengan Google (Gmail) */}
+        {/* Panel Auth Firebase */}
         <section className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 shadow-sm flex flex-col justify-center space-y-5">
-          <div className="space-y-1">
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-              Selamat Datang
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              Pilih akun Gmail yang tersimpan atau masuk dengan alamat Gmail baru
-            </p>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
+                {authMode === 'login' ? 'Masuk ke Akunmu' : 'Daftar Akun Baru'}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                Gunakan Login Google atau Email & Kata Sandi Firebase
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenFirebaseConfig}
+              className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 shrink-0"
+            >
+              <Database className="w-3.5 h-3.5 text-amber-500" />
+              <span>Config Firebase</span>
+            </button>
           </div>
 
-          {/* Tombol Utama Masuk dengan Google (Gmail) */}
-          <button
-            type="button"
-            onClick={() => {
-              if (savedGmails.length > 0 && !showPicker) {
-                const top = savedGmails[0];
-                onLoginGmail(top.email, top.name, top.avatarUrl);
-              } else {
-                setShowPicker(true);
-              }
-            }}
-            className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-sm font-bold inline-flex items-center justify-center gap-3 shadow-xs transition-colors"
-          >
-            <GoogleIcon />
-            <span>
-              {savedGmails.length > 0 && !showPicker
-                ? `Lanjutkan sebagai ${savedGmails[0].name} (${savedGmails[0].email})`
-                : 'Masuk dengan Google (Gmail)'}
-            </span>
-          </button>
-
-          {/* Daftar Akun Gmail Tersimpan */}
-          {savedGmails.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Akun Gmail di perangkat ini
-                </p>
-                {!showPicker && (
-                  <button
-                    type="button"
-                    onClick={() => setShowPicker(true)}
-                    className="text-xs font-semibold text-blue-600 dark:text-blue-400 inline-flex items-center gap-1 hover:underline"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Gunakan Akun Lain</span>
-                  </button>
-                )}
+          {!firebaseConfigured ? (
+            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 space-y-2.5">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                  <p className="font-bold">Konfigurasi Firebase belum terpasang</p>
+                  <p>
+                    Isi environment variable <code>VITE_FIREBASE_*</code> di Vercel atau tempel langsung objek <code>firebaseConfig</code> proyek Firebase Anda.
+                  </p>
+                </div>
               </div>
-
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                {savedGmails.map((acct) => (
-                  <div
-                    key={acct.email}
-                    className="flex items-center justify-between gap-2 p-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onLoginGmail(acct.email, acct.name, acct.avatarUrl)}
-                      className="flex-1 flex items-center gap-3 text-left min-w-0"
-                    >
-                      {acct.avatarUrl ? (
-                        <img
-                          src={acct.avatarUrl}
-                          alt={acct.name}
-                          referrerPolicy="no-referrer"
-                          className="w-9 h-9 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
-                        />
-                      ) : (
-                        <span className="w-9 h-9 rounded-full bg-blue-600 text-white text-sm font-bold flex items-center justify-center shrink-0">
-                          {acct.name.charAt(0).toUpperCase()}
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                          {acct.name}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          {acct.email}
-                        </p>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveSavedGmail(acct.email)}
-                      aria-label={`Hapus ${acct.email} dari daftar cepat`}
-                      className="p-2 rounded-lg text-slate-400 hover:text-rose-600"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+              <button
+                type="button"
+                onClick={onOpenFirebaseConfig}
+                className="w-full min-h-[42px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+              >
+                Tempel firebaseConfig Sekarang
+              </button>
+            </div>
+          ) : (
+            <div className="px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Terhubung ke Firebase (
+                  {firebaseSource === 'env' ? 'Environment Vercel' : 'Config Manual'})
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={onOpenFirebaseConfig}
+                className="underline hover:opacity-80"
+              >
+                Ubah
+              </button>
             </div>
           )}
 
-          {/* Form Input / Simulasi Akun Gmail */}
-          {showPicker && (
-            <form
-              onSubmit={handleSubmit}
-              className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3"
+          {/* Sign in with Google (signInWithPopup) */}
+          <button
+            type="button"
+            disabled={busy || authLoading}
+            onClick={() => void handleGoogleLogin()}
+            className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-60 text-slate-900 dark:text-white text-sm font-bold inline-flex items-center justify-center gap-3 shadow-xs transition-colors"
+          >
+            {busy || authLoading ? (
+              <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
+            ) : (
+              <GoogleIcon />
+            )}
+            <span>Masuk dengan Google</span>
+          </button>
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+            <span className="px-3 text-[11px] font-semibold text-slate-400">
+              atau dengan Email & Kata Sandi
+            </span>
+            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+          </div>
+
+          {/* Tab Login / Daftar Email */}
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('login');
+                setError(null);
+              }}
+              className={`h-9 rounded-lg text-xs font-bold transition-all ${
+                authMode === 'login'
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
             >
+              Masuk
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('register');
+                setError(null);
+              }}
+              className={`h-9 rounded-lg text-xs font-bold transition-all ${
+                authMode === 'register'
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Daftar Akun Baru
+            </button>
+          </div>
+
+          <form onSubmit={(e) => void handleEmailSubmit(e)} className="space-y-3">
+            {authMode === 'register' && (
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Nama Pengguna
+                  Nama Panggilan
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -213,48 +266,60 @@ export function GmailAuthScreen({
                   />
                 </div>
               </div>
+            )}
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Alamat Email Gmail
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    required
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="nama@gmail.com"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useIllustrationAvatar}
-                  onChange={(e) => setUseIllustrationAvatar(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                />
-                <span>Gunakan avatar profil ilustrasi</span>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Alamat Email
               </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  required
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="nama@gmail.com"
+                  className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
 
-              {error && (
-                <p className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-xs font-semibold text-rose-700 dark:text-rose-300">
-                  {error}
-                </p>
-              )}
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Kata Sandi
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Minimal 6 karakter"
+                  className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
 
-              <button
-                type="submit"
-                className="w-full min-h-[46px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-xs transition-colors"
-              >
-                Masuk & Mulai dari Rp 0
-              </button>
-            </form>
-          )}
+            {error && (
+              <p className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy || authLoading}
+              className="w-full min-h-[46px] rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-bold shadow-xs transition-colors inline-flex items-center justify-center gap-2"
+            >
+              {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>
+                {authMode === 'login' ? 'Masuk dengan Email' : 'Daftar & Mulai dari Rp 0'}
+              </span>
+            </button>
+          </form>
         </section>
       </div>
     </div>

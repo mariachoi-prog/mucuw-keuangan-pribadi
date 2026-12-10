@@ -229,7 +229,7 @@ export function PlanView({
                             cat?.bgClass || 'bg-slate-100'
                           } ${cat?.colorClass || 'text-slate-600'}`}
                         >
-                          <CategoryIcon icon={cat?.icon || 'wallet'} className="w-3.5 h-3.5" />
+                          <CategoryIcon icon={cat?.icon || 'wallet'} emoji={cat?.emoji} className="w-3.5 h-3.5" />
                         </span>
                         <span>{cat?.name || 'Kategori'}</span>
                       </span>

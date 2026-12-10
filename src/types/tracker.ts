@@ -17,9 +17,11 @@ export type WealthChapter =
 export type WalletGroup = 'bank' | 'digital_bank' | 'ewallet' | 'cash';
 
 export interface GmailAccountProfile {
+  uid?: string;
   email: string;
   name: string;
   avatarUrl?: string;
+  provider?: 'google' | 'password';
   lastLoginAt: string;
 }
 
@@ -64,8 +66,22 @@ export interface CategoryItem {
   name: string;
   type: 'expense' | 'income';
   icon: CategoryIconKey;
+  emoji?: string;
+  isCustom?: boolean;
   colorClass: string;
   bgClass: string;
+}
+
+export interface WidgetSettings {
+  enabled: boolean;
+  title: string;
+  subtitle: string;
+  style: 'glass' | 'pastel' | 'minimal';
+  accentColor: 'blue' | 'purple' | 'emerald' | 'pink';
+  showBalance: boolean;
+  showQuickActions: boolean;
+  imageDataUrl?: string;
+  updatedAt: string;
 }
 
 export interface ReceiptLineItem {
@@ -230,6 +246,10 @@ export interface TrackerRootState {
   userName: string;
   darkMode: boolean;
   simpleMode: boolean;
+  language: 'id' | 'en';
+  businessMode: boolean;
   activeWorkspaceId: string;
+  customCategories: CategoryItem[];
+  widgetSettings: WidgetSettings;
   workspaces: WorkspaceData[];
 }

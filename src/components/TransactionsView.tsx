@@ -520,6 +520,7 @@ export function TransactionsView({
                           >
                             <CategoryIcon
                               icon={tx.type === 'transfer' ? 'repeat' : cat?.icon || 'wallet'}
+                              emoji={tx.type === 'transfer' ? undefined : cat?.emoji}
                               className="w-4 h-4"
                             />
                           </span>

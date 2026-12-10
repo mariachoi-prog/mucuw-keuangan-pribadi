@@ -1,3 +1,4 @@
+import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { AiFinanceAssistantModal } from './components/AiFinanceAssistantModal';
 import { AiQuickInputModal } from './components/AiQuickInputModal';
@@ -5,6 +6,7 @@ import { AiReceiptScannerModal } from './components/AiReceiptScannerModal';
 import { BottomNav } from './components/BottomNav';
 import { CommunityView } from './components/CommunityView';
 import { DashboardView } from './components/DashboardView';
+import { FirebaseConfigModal } from './components/FirebaseConfigModal';
 import { GmailAuthScreen } from './components/GmailAuthScreen';
 import { HeaderModals } from './components/HeaderModals';
 import { HealthView } from './components/HealthView';
@@ -24,6 +26,8 @@ export default function App() {
     'menu' | 'help' | 'collab' | 'notifications' | 'settings' | null
   >(null);
 
+  const [firebaseConfigOpen, setFirebaseConfigOpen] = useState(false);
+
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionItem | null>(null);
   const [txInitial, setTxInitial] = useState<TxModalInitial | null>(null);
@@ -36,13 +40,30 @@ export default function App() {
 
   const [assistantOpen, setAssistantOpen] = useState(false);
 
+  if (store.authLoading) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 flex flex-col items-center justify-center gap-3 text-slate-600 dark:text-slate-300">
+        <Loader2 className="w-7 h-7 animate-spin text-blue-600" />
+        <p className="text-xs font-semibold">Menghubungkan ke Firebase Authentication...</p>
+      </div>
+    );
+  }
+
   if (!store.activeGmail) {
     return (
-      <GmailAuthScreen
-        savedGmails={store.savedGmails}
-        onLoginGmail={store.loginWithGmail}
-        onRemoveSavedGmail={store.removeSavedGmail}
-      />
+      <>
+        <GmailAuthScreen
+          firebaseConfigured={store.firebaseConfigured}
+          firebaseSource={store.firebaseSource}
+          authLoading={store.authLoading}
+          onOpenFirebaseConfig={() => setFirebaseConfigOpen(true)}
+        />
+        <FirebaseConfigModal
+          open={firebaseConfigOpen}
+          onClose={() => setFirebaseConfigOpen(false)}
+          onConfigUpdated={store.refreshFirebaseConfig}
+        />
+      </>
     );
   }
 
@@ -96,6 +117,22 @@ export default function App() {
       />
 
       <main className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-24">
+        {store.syncError && (
+          <div className="mb-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 flex items-center justify-between gap-3 text-xs text-rose-800 dark:text-rose-200">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span className="font-semibold">{store.syncError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFirebaseConfigOpen(true)}
+              className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold shrink-0"
+            >
+              Periksa Config
+            </button>
+          </div>
+        )}
+
         {activeTab === 'beranda' && (
           <DashboardView
             userName={store.root.userName}
@@ -278,13 +315,20 @@ export default function App() {
         root={store.root}
         workspace={store.workspace}
         activeGmail={store.activeGmail}
+        totalWalletBalance={store.derived.totalWalletBalance}
         alerts={store.derived.alerts}
+        categories={store.categories}
         onNavigateTab={handleNavigateTab}
         onUpdateUserName={store.setUserName}
         onToggleDarkMode={store.toggleDarkMode}
         onToggleSimpleMode={store.toggleSimpleMode}
+        onSetLanguage={store.setLanguage}
+        onToggleBusinessMode={store.toggleBusinessMode}
         onCreateWorkspace={store.createWorkspace}
         onSelectWorkspace={store.switchWorkspace}
+        onAddCustomCategory={store.addCustomCategory}
+        onDeleteCustomCategory={store.deleteCustomCategory}
+        onUpdateWidgetSettings={store.updateWidgetSettings}
         onAddHouseholdMember={store.addHouseholdMember}
         onRemoveHouseholdMember={store.removeHouseholdMember}
         onSetActiveMemberName={store.setActiveMemberName}
@@ -293,7 +337,14 @@ export default function App() {
         onExportCsv={store.exportTransactionsCsv}
         onResetWorkspace={store.resetActiveWorkspace}
         onReopenOnboarding={() => store.dismissOnboarding(false)}
-        onLogoutGmail={store.logoutGmail}
+        onOpenFirebaseConfig={() => setFirebaseConfigOpen(true)}
+        onLogoutGmail={() => void store.logoutGmail()}
+      />
+
+      <FirebaseConfigModal
+        open={firebaseConfigOpen}
+        onClose={() => setFirebaseConfigOpen(false)}
+        onConfigUpdated={store.refreshFirebaseConfig}
       />
     </div>
   );

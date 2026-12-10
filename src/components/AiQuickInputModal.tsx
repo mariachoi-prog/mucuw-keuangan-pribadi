@@ -1,7 +1,6 @@
 import {
   Camera,
   CheckCircle2,
-  Loader2,
   MessageSquareText,
   Mic,
   MicOff,
@@ -13,17 +12,6 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CategoryItem, TransactionItem, WalletAccount } from '../types/tracker';
 import { formatRupiah, getCurrentTimeHM, getTodayYMD } from '../utils/format';
-
-interface ParsedTxResponse {
-  type: 'expense' | 'income';
-  amount: number;
-  title: string;
-  categoryId: string;
-  date: string;
-  time: string;
-  detectedBankOrWallet: string;
-  notes: string;
-}
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -70,6 +58,144 @@ const CHAT_EXAMPLES = [
   'Terima gaji 5 juta masuk Mandiri',
 ];
 
+function parseIndonesianTransactionText(
+  rawText: string,
+  wallets: WalletAccount[],
+  categories: CategoryItem[],
+) {
+  const lower = rawText.toLowerCase();
+
+  // Detect income vs expense
+  const incomeKeywords = [
+    'terima gaji',
+    'gajian',
+    'gaji',
+    'pemasukan',
+    'transfer masuk',
+    'dana masuk',
+    'bonus',
+    'dividen',
+    'refund',
+    'kredit',
+    'dapat uang',
+  ];
+  const isIncome = incomeKeywords.some((kw) => lower.includes(kw));
+  const type: 'income' | 'expense' = isIncome ? 'income' : 'expense';
+
+  // Extract Indonesian currency amount (5jt, 1,5jt, 35rb, 35 ribu, 35k, Rp35.000)
+  let amount = 0;
+  const millionMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:jt|juta)\b/);
+  const thousandMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:rb|ribu|k)\b/);
+  const rpMatch = rawText.match(/(?:rp\.?\s*)([\d.,]+)/i);
+  const plainNumberMatch = rawText.match(/\b(\d{4,9})\b/);
+
+  if (millionMatch) {
+    const val = parseFloat(millionMatch[1].replace(',', '.'));
+    amount = Math.round(val * 1_000_000);
+  } else if (thousandMatch) {
+    const val = parseFloat(thousandMatch[1].replace(',', '.'));
+    amount = Math.round(val * 1_000);
+  } else if (rpMatch) {
+    const cleaned = rpMatch[1].replace(/[^\d]/g, '');
+    amount = Number(cleaned) || 0;
+  } else if (plainNumberMatch) {
+    amount = Number(plainNumberMatch[1]) || 0;
+  }
+
+  // Detect bank or wallet
+  const knownBanks = [
+    'mandiri',
+    'livin',
+    'bca',
+    'blu',
+    'seabank',
+    'jago',
+    'bri',
+    'bni',
+    'gopay',
+    'ovo',
+    'dana',
+    'shopeepay',
+    'qris',
+    'tunai',
+    'cash',
+  ];
+  let detectedBank = '';
+  for (const w of wallets) {
+    if (
+      lower.includes(w.name.toLowerCase()) ||
+      lower.includes(w.institution.toLowerCase())
+    ) {
+      detectedBank = w.name;
+      break;
+    }
+  }
+  if (!detectedBank) {
+    const hit = knownBanks.find((b) => lower.includes(b));
+    if (hit) detectedBank = hit.toUpperCase();
+  }
+
+  // Detect category
+  let categoryId = type === 'income' ? 'cat_salary' : 'cat_food';
+  if (type === 'income') {
+    if (lower.includes('bonus') || lower.includes('hadiah')) categoryId = 'cat_gift';
+    else if (lower.includes('dividen') || lower.includes('saham')) categoryId = 'cat_invest_return';
+    else if (lower.includes('freelance') || lower.includes('usaha') || lower.includes('jual'))
+      categoryId = 'cat_freelance';
+  } else {
+    if (
+      lower.includes('bensin') ||
+      lower.includes('gojek') ||
+      lower.includes('grab') ||
+      lower.includes('ojol') ||
+      lower.includes('parkir') ||
+      lower.includes('tol')
+    ) {
+      categoryId = 'cat_transport';
+    } else if (
+      lower.includes('indomaret') ||
+      lower.includes('alfamart') ||
+      lower.includes('belanja') ||
+      lower.includes('shopee') ||
+      lower.includes('tokopedia')
+    ) {
+      categoryId = 'cat_shopping';
+    } else if (
+      lower.includes('listrik') ||
+      lower.includes('pln') ||
+      lower.includes('wifi') ||
+      lower.includes('internet') ||
+      lower.includes('pulsa') ||
+      lower.includes('tagihan')
+    ) {
+      categoryId = 'cat_bills';
+    } else if (lower.includes('apotek') || lower.includes('dokter') || lower.includes('obat')) {
+      categoryId = 'cat_health';
+    } else if (lower.includes('nonton') || lower.includes('bioskop') || lower.includes('game')) {
+      categoryId = 'cat_fun';
+    }
+  }
+
+  if (!categories.some((c) => c.id === categoryId && c.type === type)) {
+    categoryId = categories.find((c) => c.type === type)?.id || categoryId;
+  }
+
+  // Clean title
+  const cleanedTitle = rawText
+    .replace(/(?:rp\.?\s*[\d.,]+|\d+(?:[.,]\d+)?\s*(?:jt|juta|rb|ribu|k))/gi, '')
+    .replace(/\b(pakai|via|dari|ke|masuk|debit|kredit)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    type,
+    amount,
+    title: (cleanedTitle || rawText).slice(0, 65),
+    categoryId,
+    detectedBankOrWallet: detectedBank,
+  };
+}
+
 export function AiQuickInputModal({
   open,
   initialMode,
@@ -85,11 +211,9 @@ export function AiQuickInputModal({
   const [textInput, setTextInput] = useState('');
   const [listening, setListening] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(true);
-  const [parsing, setParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draftReady, setDraftReady] = useState(false);
 
-  // Draft fields
   const [txType, setTxType] = useState<'expense' | 'income'>('expense');
   const [amountStr, setAmountStr] = useState('');
   const [title, setTitle] = useState('');
@@ -110,7 +234,6 @@ export function AiQuickInputModal({
     if (!open) {
       recognitionRef.current?.stop();
       setListening(false);
-      setParsing(false);
       setError(null);
       setDraftReady(false);
       setTextInput('');
@@ -145,57 +268,25 @@ export function AiQuickInputModal({
     return matched ? matched.id : wallets[0]?.id || '';
   };
 
-  const parseWithGemini = async (rawText: string, source: 'voice' | 'chat') => {
+  const parseLocally = (rawText: string) => {
     const clean = rawText.trim();
     if (!clean) {
       setError('Masukkan teks atau perintah suara terlebih dahulu.');
       return;
     }
     setError(null);
-    setParsing(true);
-    setDraftReady(false);
-
-    try {
-      const res = await fetch('/api/parse-transaction-text', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: clean,
-          source,
-          walletNames: wallets.map((w) => `${w.name} (${w.institution})`),
-        }),
-      });
-      const payload = (await res.json()) as Partial<ParsedTxResponse> & { error?: string };
-      if (!res.ok) {
-        throw new Error(payload.error || 'Gagal memproses kalimat dengan AI.');
-      }
-
-      const nextType = payload.type === 'income' ? 'income' : 'expense';
-      setTxType(nextType);
-      setAmountStr(payload.amount ? String(payload.amount) : '');
-      setTitle(payload.title || clean);
-      setCategoryId(
-        payload.categoryId && categories.some((c) => c.id === payload.categoryId)
-          ? payload.categoryId
-          : nextType === 'income'
-            ? 'cat_salary'
-            : 'cat_food',
-      );
-      setDate(payload.date || getTodayYMD());
-      setTime(payload.time || getCurrentTimeHM());
-      setNotes(payload.notes || clean);
-      const bank = payload.detectedBankOrWallet || '';
-      setDetectedBank(bank);
-      setWalletId(matchWalletByBankName(bank));
-      setDraftReady(true);
-      onMarkAiUsed();
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'Gagal menghubungi layanan AI parser.',
-      );
-    } finally {
-      setParsing(false);
-    }
+    const parsed = parseIndonesianTransactionText(clean, wallets, categories);
+    setTxType(parsed.type);
+    setAmountStr(parsed.amount > 0 ? String(parsed.amount) : '');
+    setTitle(parsed.title || clean);
+    setCategoryId(parsed.categoryId);
+    setDate(getTodayYMD());
+    setTime(getCurrentTimeHM());
+    setNotes(clean);
+    setDetectedBank(parsed.detectedBankOrWallet);
+    setWalletId(matchWalletByBankName(parsed.detectedBankOrWallet));
+    setDraftReady(true);
+    onMarkAiUsed();
   };
 
   const toggleVoiceRecording = () => {
@@ -245,7 +336,7 @@ export function AiQuickInputModal({
       rec.onend = () => {
         setListening(false);
         if (latestTranscript) {
-          void parseWithGemini(latestTranscript, 'voice');
+          parseLocally(latestTranscript);
         }
       };
 
@@ -279,7 +370,7 @@ export function AiQuickInputModal({
     onSaveTransaction({
       type: txType,
       amount,
-      title: title.trim() || 'Transaksi Kilat AI',
+      title: title.trim() || 'Transaksi Catat Kilat',
       categoryId,
       walletId: chosenWalletId,
       date: date || getTodayYMD(),
@@ -296,7 +387,7 @@ export function AiQuickInputModal({
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-blue-600" />
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-              Catat Kilat AI
+              Catat Kilat Suara & Teks
             </h2>
           </div>
           <button
@@ -310,7 +401,7 @@ export function AiQuickInputModal({
         </div>
 
         <div className="p-5 space-y-4">
-          {/* Switcher Tab Suara vs Chat Copilot */}
+          {/* Switcher Tab Suara vs Chat */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
             <button
               type="button"
@@ -359,7 +450,6 @@ export function AiQuickInputModal({
                 {listening ? <MicOff className="w-7 h-7" /> : <Mic className="w-7 h-7" />}
               </button>
 
-              {/* Waveform Bars Animation */}
               <div className="h-7 flex items-center justify-center gap-1.5" aria-hidden="true">
                 {[0.5, 0.9, 0.6, 1, 0.75, 0.95, 0.55, 0.85, 0.5].map((scale, idx) => (
                   <span
@@ -409,7 +499,7 @@ export function AiQuickInputModal({
 
               <label className="cursor-pointer w-full min-h-[42px] px-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs font-bold text-blue-700 dark:text-blue-300 flex items-center justify-center gap-2 hover:bg-blue-100">
                 <Camera className="w-4 h-4" />
-                <span>Atau Unggah Screenshot Bukti Transfer / Struk</span>
+                <span>Atau Unggah Foto Struk / Bukti Transfer</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -431,7 +521,7 @@ export function AiQuickInputModal({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void parseWithGemini(textInput, mode);
+              parseLocally(textInput);
             }}
             className="space-y-2"
           >
@@ -448,20 +538,11 @@ export function AiQuickInputModal({
             />
             <button
               type="submit"
-              disabled={parsing || !textInput.trim()}
+              disabled={!textInput.trim()}
               className="w-full min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2"
             >
-              {parsing ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>AI sedang memproses transaksi...</span>
-                </>
-              ) : (
-                <>
-                  <Send className="w-4 h-4" />
-                  <span>Ubah Jadi Draf Transaksi AI</span>
-                </>
-              )}
+              <Send className="w-4 h-4" />
+              <span>Ubah Jadi Draf Transaksi</span>
             </button>
           </form>
 
@@ -471,8 +552,7 @@ export function AiQuickInputModal({
             </div>
           )}
 
-          {/* Editable Draft Preview */}
-          {draftReady && !parsing && (
+          {draftReady && (
             <form
               onSubmit={handleSaveDraft}
               className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/60 space-y-3"
@@ -563,6 +643,7 @@ export function AiQuickInputModal({
                   >
                     {filteredCategories.map((c) => (
                       <option key={c.id} value={c.id}>
+                        {c.emoji ? `${c.emoji} ` : ''}
                         {c.name}
                       </option>
                     ))}
@@ -595,7 +676,7 @@ export function AiQuickInputModal({
                 className="w-full min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
-                <span>Simpan Transaksi</span>
+                <span>Simpan Transaksi ke Firestore</span>
               </button>
             </form>
           )}

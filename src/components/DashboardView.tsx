@@ -547,7 +547,7 @@ export function DashboardView({
                             category?.bgClass || 'bg-slate-100 dark:bg-slate-800'
                           } ${category?.colorClass || 'text-slate-600'}`}
                         >
-                          <CategoryIcon icon={category?.icon || 'wallet'} className="w-3.5 h-3.5" />
+                          <CategoryIcon icon={category?.icon || 'wallet'} emoji={category?.emoji} className="w-3.5 h-3.5" />
                         </span>
                         <span>{category?.name || 'Lainnya'}</span>
                       </span>
@@ -626,6 +626,7 @@ export function DashboardView({
                         >
                           <CategoryIcon
                             icon={tx.type === 'transfer' ? 'repeat' : cat?.icon || 'wallet'}
+                            emoji={tx.type === 'transfer' ? undefined : cat?.emoji}
                             className="w-4 h-4"
                           />
                         </span>

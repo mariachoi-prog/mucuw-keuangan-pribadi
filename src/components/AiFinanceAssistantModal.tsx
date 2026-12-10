@@ -1,4 +1,4 @@
-import { Bot, Loader2, Send, Sparkles, X } from 'lucide-react';
+import { Bot, Send, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import catMascotImg from '../assets/images/cat_roadmap_mascot_1796112632626.jpg';
 import { CategoryItem, WorkspaceData } from '../types/tracker';
@@ -42,12 +42,10 @@ export function AiFinanceAssistantModal({
     {
       id: 'welcome',
       role: 'assistant',
-      text: `Halo ${userName}! Aku analis keuangan pribadimu. Aku sudah membaca saldo, transaksi, anggaran, dan target tabungan di "${workspace.name}". Mau tanya apa hari ini?`,
+      text: `Halo ${userName}! Aku asisten analisis keuanganmu. Aku membaca saldo, transaksi, anggaran, dan target tabungan langsung dari Cloud Firestore di "${workspace.name}". Mau cek apa hari ini?`,
     },
   ]);
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -56,8 +54,7 @@ export function AiFinanceAssistantModal({
     }
   }, [messages, open]);
 
-  // Build compact real-time financial snapshot for Gemini
-  const financialContext = useMemo(() => {
+  const snapshot = useMemo(() => {
     const now = new Date();
     const currentYM = toMonthKey(now.getFullYear(), now.getMonth());
     const todayYMD = getTodayYMD();
@@ -83,8 +80,7 @@ export function AiFinanceAssistantModal({
     let foodLastWeek = 0;
 
     workspace.transactions.forEach((t) => {
-      const catName =
-        categories.find((c) => c.id === t.categoryId)?.name || t.categoryId;
+      const catName = categories.find((c) => c.id === t.categoryId)?.name || 'Lainnya';
       if (t.date.startsWith(currentYM)) {
         if (t.type === 'income') monthIncome += t.amount;
         if (t.type === 'expense') {
@@ -102,102 +98,95 @@ export function AiFinanceAssistantModal({
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     const remainingDaysInMonth = Math.max(1, daysInMonth - now.getDate() + 1);
 
+    const topCategories = Object.entries(categoryExpenseThisMonth).sort((a, b) => b[1] - a[1]);
+
     return {
-      workspaceName: workspace.name,
-      todayDate: todayYMD,
+      monthIncome,
+      monthExpense,
       remainingDaysInMonth,
-      totalWalletBalance,
-      netWorth,
-      wallets: workspace.wallets.map((w) => ({
-        name: w.name,
-        group: w.group,
-        balance: w.balance,
-      })),
-      currentMonthSummary: {
-        month: currentYM,
-        income: monthIncome,
-        expense: monthExpense,
-        cashflow: monthIncome - monthExpense,
-        expenseByCategory: categoryExpenseThisMonth,
-      },
-      weeklyComparison: {
-        foodThisWeek,
-        foodLastWeek,
-      },
-      budgets: workspace.budgets.map((b) => {
-        const catName = categories.find((c) => c.id === b.categoryId)?.name || 'Kategori';
-        const spent = categoryExpenseThisMonth[catName] || 0;
-        return { category: catName, limit: b.limitAmount, spentThisMonth: spent };
-      }),
-      goals: workspace.goals.map((g) => ({
-        title: g.title,
-        current: g.currentAmount,
-        target: g.targetAmount,
-        targetDate: g.targetDate,
-      })),
-      recentTransactions: workspace.transactions.slice(0, 35).map((t) => ({
-        date: t.date,
-        type: t.type,
-        title: t.title,
-        amount: t.amount,
-        category: categories.find((c) => c.id === t.categoryId)?.name || t.categoryId,
-        wallet: workspace.wallets.find((w) => w.id === t.walletId)?.name || '-',
-        items: t.items?.map((it) => `${it.name} Rp${it.price}`).slice(0, 8),
-      })),
+      topCategories,
+      foodThisWeek,
+      foodLastWeek,
+      categoryExpenseThisMonth,
     };
-  }, [categories, netWorth, totalWalletBalance, workspace]);
+  }, [categories, workspace.transactions]);
 
   if (!open) return null;
 
-  const sendQuestion = async (questionText: string) => {
-    const clean = questionText.trim();
-    if (!clean || loading) return;
+  const buildAnswer = (q: string): string => {
+    const lower = q.toLowerCase();
 
-    setError(null);
+    if (workspace.transactions.length === 0 && workspace.wallets.length === 0) {
+      return `Saat ini akunmu masih bersih di ${formatRupiah(0)} (belum ada dompet atau transaksi).\n\nLangkah cepat:\n1. Tambahkan dompet pertamamu di tab Profil → Rekening.\n2. Catat pengeluaran atau pemasukan pertamamu lewat tombol + di kanan bawah.`;
+    }
+
+    if (lower.includes('boros') || lower.includes('terbesar') || lower.includes('kategori')) {
+      if (snapshot.topCategories.length === 0) {
+        return `Bulan ini belum ada catatan pengeluaran di "${workspace.name}". Total saldo dompetmu saat ini ${formatRupiah(totalWalletBalance)}.`;
+      }
+      const lines = snapshot.topCategories
+        .slice(0, 4)
+        .map(([name, amt], idx) => `${idx + 1}. ${name}: ${formatRupiah(amt)}`);
+      return `Pengeluaran terbesar bulan ini (total ${formatRupiah(snapshot.monthExpense)}):\n${lines.join('\n')}\n\nKategori paling tinggi adalah "${snapshot.topCategories[0][0]}" sebesar ${formatRupiah(snapshot.topCategories[0][1])}.`;
+    }
+
+    if (lower.includes('jajan') || lower.includes('harian') || lower.includes('sisa uang')) {
+      const safeDaily = Math.max(0, Math.floor(totalWalletBalance / snapshot.remainingDaysInMonth));
+      return `Total saldo aktif di semua dompetmu adalah ${formatRupiah(totalWalletBalance)}.\nDengan sisa ${snapshot.remainingDaysInMonth} hari di bulan ini, batas aman pengeluaran harianmu sekitar ${formatRupiah(safeDaily)}/hari agar saldo bertahan sampai akhir bulan.`;
+    }
+
+    if (lower.includes('minggu') || lower.includes('makan') || lower.includes('bandingkan')) {
+      const diff = snapshot.foodThisWeek - snapshot.foodLastWeek;
+      const status =
+        diff > 0
+          ? `naik ${formatRupiah(diff)} dibanding minggu lalu`
+          : diff < 0
+            ? `lebih hemat ${formatRupiah(Math.abs(diff))} dibanding minggu lalu`
+            : 'sama persis dengan minggu lalu';
+      return `Perbandingan Makan & Minum:\n• 7 hari terakhir: ${formatRupiah(snapshot.foodThisWeek)}\n• 7 hari sebelumnya: ${formatRupiah(snapshot.foodLastWeek)}\n\nKesimpulan: Pengeluaran makanmu minggu ini ${status}.`;
+    }
+
+    if (lower.includes('anggaran') || lower.includes('target') || lower.includes('tabungan')) {
+      const budgetLines =
+        workspace.budgets.length === 0
+          ? ['• Belum ada batas anggaran diatur di tab Rencana.']
+          : workspace.budgets.map((b) => {
+              const catName = categories.find((c) => c.id === b.categoryId)?.name || 'Kategori';
+              const spent = snapshot.categoryExpenseThisMonth[catName] || 0;
+              const pct = b.limitAmount > 0 ? Math.round((spent / b.limitAmount) * 100) : 0;
+              return `• ${catName}: ${formatRupiah(spent)} / ${formatRupiah(b.limitAmount)} (${pct}%)`;
+            });
+      const goalLines =
+        workspace.goals.length === 0
+          ? ['• Belum ada target tabungan.']
+          : workspace.goals.map((g) => {
+              const pct = g.targetAmount > 0 ? Math.round((g.currentAmount / g.targetAmount) * 100) : 0;
+              return `• ${g.title}: ${formatRupiah(g.currentAmount)} / ${formatRupiah(g.targetAmount)} (${pct}%)`;
+            });
+      return `Ringkasan Anggaran:\n${budgetLines.join('\n')}\n\nTarget Tabungan:\n${goalLines.join('\n')}`;
+    }
+
+    return `Ringkasan "${workspace.name}" saat ini:\n• Total Saldo Dompet: ${formatRupiah(totalWalletBalance)}\n• Kekayaan Bersih: ${formatRupiah(netWorth)}\n• Pemasukan Bulan Ini: ${formatRupiah(snapshot.monthIncome)}\n• Pengeluaran Bulan Ini: ${formatRupiah(snapshot.monthExpense)}\n• Jumlah Dompet: ${workspace.wallets.length} rekening\n\nCoba ketuk salah satu pertanyaan cepat di bawah untuk analisis lebih detail.`;
+  };
+
+  const sendQuestion = (questionText: string) => {
+    const clean = questionText.trim();
+    if (!clean) return;
+
     const userMsg: ChatMessage = {
       id: `u_${Date.now()}`,
       role: 'user',
       text: clean,
     };
-    const nextHistory = [...messages, userMsg];
-    setMessages(nextHistory);
+    const replyText = buildAnswer(clean);
+    const botMsg: ChatMessage = {
+      id: `a_${Date.now() + 1}`,
+      role: 'assistant',
+      text: replyText,
+    };
+    setMessages((prev) => [...prev, userMsg, botMsg]);
     setInput('');
-    setLoading(true);
-
-    try {
-      const res = await fetch('/api/ai-chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: clean,
-          history: nextHistory
-            .filter((m) => m.id !== 'welcome')
-            .slice(-6)
-            .map((m) => ({ role: m.role, text: m.text })),
-          financialContext,
-        }),
-      });
-      const payload = (await res.json()) as { reply?: string; error?: string };
-      if (!res.ok || !payload.reply) {
-        throw new Error(payload.error || 'Gagal mendapatkan jawaban dari AI.');
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a_${Date.now()}`,
-          role: 'assistant',
-          text: payload.reply as string,
-        },
-      ]);
-      onMarkAiUsed();
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'Terjadi kesalahan saat menghubungi AI Assistant.',
-      );
-    } finally {
-      setLoading(false);
-    }
+    onMarkAiUsed();
   };
 
   return (
@@ -208,24 +197,23 @@ export function AiFinanceAssistantModal({
           <div className="flex items-center gap-3 min-w-0">
             <img
               src={catMascotImg}
-              alt="Maskot Asisten Keuangan AI"
-              referrerPolicy="no-referrer"
+              alt="Maskot Asisten Keuangan"
               className="w-10 h-10 rounded-full object-cover border-2 border-white/60 shrink-0 bg-white"
             />
             <div className="min-w-0">
               <h2 className="font-display text-sm sm:text-base font-bold truncate flex items-center gap-1.5">
-                <span>Tanya AI Keuangan</span>
+                <span>Asisten Keuangan</span>
                 <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
               </h2>
               <p className="text-[11px] text-blue-100 truncate">
-                Analis pribadi · Saldo aktif {formatRupiah(totalWalletBalance)}
+                Analisis real-time · Saldo aktif {formatRupiah(totalWalletBalance)}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup AI Assistant"
+            aria-label="Tutup asisten"
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-white/90 hover:bg-white/15"
           >
             <X className="w-5 h-5" />
@@ -258,19 +246,6 @@ export function AiFinanceAssistantModal({
             </div>
           ))}
 
-          {loading && (
-            <div className="flex items-center gap-2 text-xs text-blue-600 dark:text-blue-400 font-semibold pl-9">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>AI sedang menganalisis data keuanganmu...</span>
-            </div>
-          )}
-
-          {error && (
-            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-xs font-semibold text-rose-700 dark:text-rose-300">
-              {error}
-            </div>
-          )}
-
           <div ref={endRef} />
         </div>
 
@@ -280,8 +255,7 @@ export function AiFinanceAssistantModal({
             <button
               key={q}
               type="button"
-              disabled={loading}
-              onClick={() => void sendQuestion(q)}
+              onClick={() => sendQuestion(q)}
               className="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/70 text-blue-700 dark:text-blue-300 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
             >
               {q}
@@ -293,7 +267,7 @@ export function AiFinanceAssistantModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void sendQuestion(input);
+            sendQuestion(input);
           }}
           className="p-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 shrink-0"
         >
@@ -306,7 +280,7 @@ export function AiFinanceAssistantModal({
           />
           <button
             type="submit"
-            disabled={loading || !input.trim()}
+            disabled={!input.trim()}
             aria-label="Kirim pertanyaan"
             className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white flex items-center justify-center transition-colors"
           >

@@ -329,7 +329,7 @@ export function TransactionModal({
                       <span
                         className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${cat.bgClass} ${cat.colorClass}`}
                       >
-                        <CategoryIcon icon={cat.icon} className="w-3.5 h-3.5" />
+                        <CategoryIcon icon={cat.icon} emoji={cat.emoji} className="w-3.5 h-3.5" />
                       </span>
                       <span className="truncate">{cat.name}</span>
                     </button>

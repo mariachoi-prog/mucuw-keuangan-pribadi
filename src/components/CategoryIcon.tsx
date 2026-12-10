@@ -17,10 +17,19 @@ import { CategoryIconKey } from '../types/tracker';
 
 interface CategoryIconProps {
   icon: CategoryIconKey;
+  emoji?: string;
   className?: string;
 }
 
-export function CategoryIcon({ icon, className = 'w-4 h-4' }: CategoryIconProps) {
+export function CategoryIcon({ icon, emoji, className = 'w-4 h-4' }: CategoryIconProps) {
+  if (emoji) {
+    return (
+      <span className="leading-none text-sm select-none" aria-hidden="true">
+        {emoji}
+      </span>
+    );
+  }
+
   switch (icon) {
     case 'utensils':
       return <Utensils className={className} />;
