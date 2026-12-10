@@ -15,7 +15,7 @@ import {
   subscribeFirebaseAuth,
   subscribeUserSections,
   UserFirestoreSections,
-} from '../lib/firebase';
+} from '../firebase';
 import {
   AutoDepositRule,
   BudgetLimit,
@@ -366,9 +366,12 @@ export function useTrackerStore() {
     }
 
     setAuthLoading(true);
+    let disposed = false;
+    let authSeq = 0;
     let unsubscribeFirestore: (() => void) | null = null;
 
     const unsubscribeAuth = subscribeFirebaseAuth((fbUser) => {
+      const currentSeq = ++authSeq;
       if (unsubscribeFirestore) {
         unsubscribeFirestore();
         unsubscribeFirestore = null;
@@ -406,9 +409,11 @@ export function useTrackerStore() {
 
       void ensureCleanSlateUserDocs(fbUser)
         .then(() => {
+          if (disposed || currentSeq !== authSeq) return;
           unsubscribeFirestore = subscribeUserSections(
             fbUser.uid,
             (sections) => {
+              if (disposed || currentSeq !== authSeq) return;
               const hydrated = hydrateRootFromSections(sections, profile.name);
               setRoot(hydrated);
               setSyncLoading(false);
@@ -438,12 +443,14 @@ export function useTrackerStore() {
               }
             },
             (errMsg) => {
+              if (disposed || currentSeq !== authSeq) return;
               setSyncLoading(false);
               setSyncError(errMsg);
             },
           );
         })
         .catch((err: unknown) => {
+          if (disposed || currentSeq !== authSeq) return;
           console.error('Firestore init error:', err);
           setSyncLoading(false);
           setSyncError(
@@ -455,6 +462,7 @@ export function useTrackerStore() {
     });
 
     return () => {
+      disposed = true;
       unsubscribeAuth();
       if (unsubscribeFirestore) unsubscribeFirestore();
     };

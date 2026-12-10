@@ -100,7 +100,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="min-h-screen bg-gradient-to-br from-[#F0F9FF] via-[#F8FBFF] to-[#FDF2F8] dark:from-[#090D18] dark:via-[#0F172A] dark:to-[#1E1124] text-slate-900 dark:text-slate-100 transition-colors">
       <TopBar
         workspaces={store.root.workspaces}
         activeWorkspace={store.workspace}
@@ -147,6 +147,7 @@ export default function App() {
             onToggleSimpleMode={store.toggleSimpleMode}
             onDismissOnboarding={() => store.dismissOnboarding(true)}
             onToggleSeedTomorrow={() => store.toggleOnboardingStep('seed_tomorrow')}
+            onAddWallet={store.addWallet}
             onOpenAiScan={openAiScan}
             onOpenQuickAi={openQuickAi}
             onOpenNewTx={openNewTx}

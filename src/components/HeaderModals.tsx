@@ -201,16 +201,16 @@ export function HeaderModals({
               </button>
             </div>
 
-            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 flex items-center gap-3">
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-sky-50 to-pink-50 dark:from-slate-800/80 dark:to-slate-800/80 border border-pink-200/70 dark:border-slate-700/80 flex items-center gap-3">
               {activeGmail.avatarUrl ? (
                 <img
                   src={activeGmail.avatarUrl}
                   alt={activeGmail.name}
                   referrerPolicy="no-referrer"
-                  className="w-10 h-10 rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+                  className="w-10 h-10 rounded-full object-cover shrink-0 border border-pink-200 dark:border-slate-700"
                 />
               ) : (
-                <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-sky-500 to-pink-500 flex items-center justify-center text-white font-bold text-sm shrink-0">
                   {(activeGmail.name?.[0] || activeGmail.email?.[0] || 'U').toUpperCase()}
                 </div>
               )}
@@ -307,8 +307,8 @@ export function HeaderModals({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-sm p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-100 dark:border-slate-800">
+      <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-pink-100 dark:border-slate-800 shadow-2xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-gradient-to-r from-sky-50/95 via-white/95 to-pink-50/95 dark:from-slate-900/95 dark:via-slate-900/95 dark:to-slate-900/95 backdrop-blur-md border-b border-pink-100/80 dark:border-slate-800">
           <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
             {activeModal === 'help' && 'Panduan Singkat'}
             {activeModal === 'collab' && 'Keluarga & Kolaborasi'}
@@ -351,7 +351,7 @@ export function HeaderModals({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full min-h-[44px] rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700"
+                className="w-full min-h-[44px] rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 text-white text-sm font-bold hover:from-sky-600 hover:to-pink-600 shadow-md shadow-pink-500/20"
               >
                 Mengerti, Mulai Catat
               </button>

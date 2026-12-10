@@ -35,17 +35,31 @@ import {
 export interface FirebaseWebConfig {
   apiKey: string;
   authDomain: string;
+  databaseURL?: string;
   projectId: string;
   storageBucket: string;
   messagingSenderId: string;
   appId: string;
 }
 
+export const DEFAULT_FIREBASE_CONFIG: FirebaseWebConfig = {
+  apiKey: 'AIzaSyCnYWutkNVzVfac5N1bE_tuCDDM3vCXDFo',
+  authDomain: 'mucuw-keuangan-pribadi.firebaseapp.com',
+  databaseURL: 'https://mucuw-keuangan-pribadi-default-rtdb.asia-southeast1.firebasedatabase.app',
+  projectId: 'mucuw-keuangan-pribadi',
+  storageBucket: 'mucuw-keuangan-pribadi.firebasestorage.app',
+  messagingSenderId: '1075003604513',
+  appId: '1:1075003604513:web:0ca8f81b84fe8effa46d60',
+};
+
 export const FIREBASE_CONFIG_STORAGE_KEY = 'kuang_firebase_config_v1';
+
+export type FirebaseConfigSource = 'local' | 'env' | 'default' | 'none';
 
 export function getEnvFirebaseConfig(): FirebaseWebConfig | null {
   const apiKey = (import.meta.env.VITE_FIREBASE_API_KEY || '').trim();
   const authDomain = (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim();
+  const databaseURL = (import.meta.env.VITE_FIREBASE_DATABASE_URL || '').trim();
   const projectId = (import.meta.env.VITE_FIREBASE_PROJECT_ID || '').trim();
   const storageBucket = (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '').trim();
   const messagingSenderId = (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim();
@@ -58,8 +72,9 @@ export function getEnvFirebaseConfig(): FirebaseWebConfig | null {
   return {
     apiKey,
     authDomain,
+    ...(databaseURL ? { databaseURL } : {}),
     projectId,
-    storageBucket: storageBucket || `${projectId}.appspot.com`,
+    storageBucket: storageBucket || `${projectId}.firebasestorage.app`,
     messagingSenderId,
     appId,
   };
@@ -73,11 +88,13 @@ export function getStoredFirebaseConfig(): FirebaseWebConfig | null {
     if (!parsed.apiKey || !parsed.authDomain || !parsed.projectId || !parsed.appId) {
       return null;
     }
+    const dbUrl = typeof parsed.databaseURL === 'string' ? parsed.databaseURL.trim() : '';
     return {
       apiKey: parsed.apiKey.trim(),
       authDomain: parsed.authDomain.trim(),
+      ...(dbUrl ? { databaseURL: dbUrl } : {}),
       projectId: parsed.projectId.trim(),
-      storageBucket: (parsed.storageBucket || `${parsed.projectId}.appspot.com`).trim(),
+      storageBucket: (parsed.storageBucket || `${parsed.projectId}.firebasestorage.app`).trim(),
       messagingSenderId: (parsed.messagingSenderId || '').trim(),
       appId: parsed.appId.trim(),
     };
@@ -88,13 +105,13 @@ export function getStoredFirebaseConfig(): FirebaseWebConfig | null {
 
 export function getEffectiveFirebaseConfig(): {
   config: FirebaseWebConfig | null;
-  source: 'local' | 'env' | 'none';
+  source: FirebaseConfigSource;
 } {
   const local = getStoredFirebaseConfig();
   if (local) return { config: local, source: 'local' };
   const env = getEnvFirebaseConfig();
   if (env) return { config: env, source: 'env' };
-  return { config: null, source: 'none' };
+  return { config: DEFAULT_FIREBASE_CONFIG, source: 'default' };
 }
 
 export function saveStoredFirebaseConfig(config: FirebaseWebConfig): void {
@@ -116,14 +133,17 @@ export function parseFirebaseConfigSnippet(rawInput: string): FirebaseWebConfig 
   try {
     const parsedJson = JSON.parse(trimmed) as Partial<FirebaseWebConfig>;
     if (parsedJson.apiKey && parsedJson.projectId && parsedJson.appId) {
+      const dbUrl =
+        typeof parsedJson.databaseURL === 'string' ? parsedJson.databaseURL.trim() : '';
       return {
         apiKey: String(parsedJson.apiKey).trim(),
         authDomain: String(
           parsedJson.authDomain || `${parsedJson.projectId}.firebaseapp.com`,
         ).trim(),
+        ...(dbUrl ? { databaseURL: dbUrl } : {}),
         projectId: String(parsedJson.projectId).trim(),
         storageBucket: String(
-          parsedJson.storageBucket || `${parsedJson.projectId}.appspot.com`,
+          parsedJson.storageBucket || `${parsedJson.projectId}.firebasestorage.app`,
         ).trim(),
         messagingSenderId: String(parsedJson.messagingSenderId || '').trim(),
         appId: String(parsedJson.appId).trim(),
@@ -136,6 +156,7 @@ export function parseFirebaseConfigSnippet(rawInput: string): FirebaseWebConfig 
   const keys: (keyof FirebaseWebConfig)[] = [
     'apiKey',
     'authDomain',
+    'databaseURL',
     'projectId',
     'storageBucket',
     'messagingSenderId',
@@ -158,8 +179,9 @@ export function parseFirebaseConfigSnippet(rawInput: string): FirebaseWebConfig 
   return {
     apiKey: result.apiKey,
     authDomain: result.authDomain || `${result.projectId}.firebaseapp.com`,
+    ...(result.databaseURL ? { databaseURL: result.databaseURL } : {}),
     projectId: result.projectId,
-    storageBucket: result.storageBucket || `${result.projectId}.appspot.com`,
+    storageBucket: result.storageBucket || `${result.projectId}.firebasestorage.app`,
     messagingSenderId: result.messagingSenderId || '',
     appId: result.appId,
   };
@@ -172,7 +194,7 @@ let cachedDb: Firestore | null = null;
 
 export function getFirebaseServices(): {
   configured: boolean;
-  source: 'local' | 'env' | 'none';
+  source: FirebaseConfigSource;
   config: FirebaseWebConfig | null;
   app: FirebaseApp | null;
   auth: Auth | null;

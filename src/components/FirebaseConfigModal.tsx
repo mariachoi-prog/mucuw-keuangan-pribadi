@@ -12,12 +12,14 @@ import {
 import { useEffect, useState } from 'react';
 import {
   clearStoredFirebaseConfig,
+  DEFAULT_FIREBASE_CONFIG,
+  FirebaseConfigSource,
   FirebaseWebConfig,
   getEffectiveFirebaseConfig,
   getEnvFirebaseConfig,
   parseFirebaseConfigSnippet,
   saveStoredFirebaseConfig,
-} from '../lib/firebase';
+} from '../firebase';
 
 const FIRESTORE_RULES_SNIPPET = `rules_version = '2';
 service cloud.firestore {
@@ -45,11 +47,12 @@ export function FirebaseConfigModal({
   const [pasteInput, setPasteInput] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [authDomain, setAuthDomain] = useState('');
+  const [databaseURL, setDatabaseURL] = useState('');
   const [projectId, setProjectId] = useState('');
   const [storageBucket, setStorageBucket] = useState('');
   const [messagingSenderId, setMessagingSenderId] = useState('');
   const [appId, setAppId] = useState('');
-  const [source, setSource] = useState<'local' | 'env' | 'none'>('none');
+  const [source, setSource] = useState<FirebaseConfigSource>('default');
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
@@ -65,6 +68,7 @@ export function FirebaseConfigModal({
     if (eff.config) {
       setApiKey(eff.config.apiKey);
       setAuthDomain(eff.config.authDomain);
+      setDatabaseURL(eff.config.databaseURL || '');
       setProjectId(eff.config.projectId);
       setStorageBucket(eff.config.storageBucket);
       setMessagingSenderId(eff.config.messagingSenderId);
@@ -72,6 +76,7 @@ export function FirebaseConfigModal({
     } else {
       setApiKey('');
       setAuthDomain('');
+      setDatabaseURL('');
       setProjectId('');
       setStorageBucket('');
       setMessagingSenderId('');
@@ -93,11 +98,12 @@ export function FirebaseConfigModal({
     }
     setApiKey(parsed.apiKey);
     setAuthDomain(parsed.authDomain);
+    setDatabaseURL(parsed.databaseURL || '');
     setProjectId(parsed.projectId);
     setStorageBucket(parsed.storageBucket);
     setMessagingSenderId(parsed.messagingSenderId);
     setAppId(parsed.appId);
-    setSavedNotice('Config berhasil dibaca ke form di bawah. Klik "Simpan Konfigurasi" untuk mengaktifkan.');
+    setSavedNotice('Config berhasil dibaca ke form di bawah. Klik "Simpan & Aktifkan Firebase" untuk mengaktifkan.');
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -113,8 +119,9 @@ export function FirebaseConfigModal({
     const nextConfig: FirebaseWebConfig = {
       apiKey: apiKey.trim(),
       authDomain: authDomain.trim(),
+      ...(databaseURL.trim() ? { databaseURL: databaseURL.trim() } : {}),
       projectId: projectId.trim(),
-      storageBucket: storageBucket.trim() || `${projectId.trim()}.appspot.com`,
+      storageBucket: storageBucket.trim() || `${projectId.trim()}.firebasestorage.app`,
       messagingSenderId: messagingSenderId.trim(),
       appId: appId.trim(),
     };
@@ -126,27 +133,23 @@ export function FirebaseConfigModal({
     onClose();
   };
 
-  const handleResetToEnv = () => {
+  const handleResetToDefault = () => {
     clearStoredFirebaseConfig();
     const envCfg = getEnvFirebaseConfig();
-    setSource(envCfg ? 'env' : 'none');
-    if (envCfg) {
-      setApiKey(envCfg.apiKey);
-      setAuthDomain(envCfg.authDomain);
-      setProjectId(envCfg.projectId);
-      setStorageBucket(envCfg.storageBucket);
-      setMessagingSenderId(envCfg.messagingSenderId);
-      setAppId(envCfg.appId);
-      setSavedNotice('Beralih kembali ke Environment Variables (VITE_FIREBASE_*).');
-    } else {
-      setApiKey('');
-      setAuthDomain('');
-      setProjectId('');
-      setStorageBucket('');
-      setMessagingSenderId('');
-      setAppId('');
-      setSavedNotice('Konfigurasi manual dihapus.');
-    }
+    const fallbackCfg = envCfg || DEFAULT_FIREBASE_CONFIG;
+    setSource(envCfg ? 'env' : 'default');
+    setApiKey(fallbackCfg.apiKey);
+    setAuthDomain(fallbackCfg.authDomain);
+    setDatabaseURL(fallbackCfg.databaseURL || '');
+    setProjectId(fallbackCfg.projectId);
+    setStorageBucket(fallbackCfg.storageBucket);
+    setMessagingSenderId(fallbackCfg.messagingSenderId);
+    setAppId(fallbackCfg.appId);
+    setSavedNotice(
+      envCfg
+        ? 'Beralih kembali ke Environment Variables (VITE_FIREBASE_*).'
+        : `Beralih kembali ke proyek default (${DEFAULT_FIREBASE_CONFIG.projectId}).`,
+    );
     onConfigUpdated();
   };
 
@@ -190,6 +193,7 @@ export function FirebaseConfigModal({
               <ShieldCheck className="w-4 h-4 shrink-0" />
               <span className="font-semibold truncate">
                 {source === 'env' && 'Aktif dari Environment Vercel (VITE_FIREBASE_*)'}
+                {source === 'default' && `Aktif dari Proyek Default (${projectId})`}
                 {source === 'local' && `Aktif dari Config Manual (${projectId})`}
                 {source === 'none' && 'Firebase belum dikonfigurasi. Tempel firebaseConfig di bawah.'}
               </span>
@@ -197,7 +201,7 @@ export function FirebaseConfigModal({
             {source === 'local' && (
               <button
                 type="button"
-                onClick={handleResetToEnv}
+                onClick={handleResetToDefault}
                 className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
               >
                 <RotateCcw className="w-3 h-3" />
@@ -305,6 +309,18 @@ export function FirebaseConfigModal({
                   value={appId}
                   onChange={(e) => setAppId(e.target.value)}
                   placeholder="1:123456:web:abcdef"
+                  className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  databaseURL (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={databaseURL}
+                  onChange={(e) => setDatabaseURL(e.target.value)}
+                  placeholder="https://project-id-default-rtdb.asia-southeast1.firebasedatabase.app"
                   className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"
                 />
               </div>

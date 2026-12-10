@@ -15,6 +15,7 @@ import { FINANCE_QUOTES } from '../data/defaults';
 import { AutoDepositRule, CategoryItem, SavingsGoal, WorkspaceData } from '../types/tracker';
 import { formatRupiah, formatShortDate, getTodayYMD, toMonthKey } from '../utils/format';
 import { CategoryIcon } from './CategoryIcon';
+import { PawPrintIcon } from './PawAccent';
 
 interface PlanViewProps {
   workspace: WorkspaceData;
@@ -151,14 +152,14 @@ export function PlanView({
   return (
     <div className="space-y-5 pb-4">
       {/* Kartu Inspirasi */}
-      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
+      <section className="rounded-3xl glossy-card p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <span className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-100 to-pink-100 dark:from-sky-950/60 dark:to-pink-950/60 text-pink-600 dark:text-pink-300 flex items-center justify-center shrink-0">
               <Quote className="w-4 h-4" />
             </span>
             <div className="space-y-1.5">
-              <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+              <p className="text-xs font-semibold text-pink-600 dark:text-pink-300">
                 Inspirasi Keuangan Harian
               </p>
               <blockquote className="text-sm sm:text-base font-medium text-slate-800 dark:text-slate-100 leading-relaxed">
@@ -171,7 +172,7 @@ export function PlanView({
             type="button"
             onClick={() => setQuoteIdx((i) => i + 1)}
             aria-label="Ganti kutipan motivasi"
-            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
+            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-400 hover:bg-pink-50 dark:hover:bg-slate-800 hover:text-pink-600 dark:hover:text-pink-300 shrink-0"
           >
             <RefreshCw className="w-4 h-4" />
           </button>
@@ -180,7 +181,7 @@ export function PlanView({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         {/* Kartu Anggaran (Budgeting) */}
-        <section className="rounded-2xl bg-gradient-to-br from-blue-50 via-sky-50 to-indigo-50/70 dark:from-blue-950/60 dark:via-slate-900 dark:to-indigo-950/40 border border-blue-200/70 dark:border-blue-900/60 p-5 shadow-xs space-y-4">
+        <section className="rounded-3xl bg-gradient-to-br from-sky-100/80 via-white/95 to-blue-50/90 dark:from-sky-950/60 dark:via-slate-900 dark:to-indigo-950/40 border border-sky-200/80 dark:border-sky-900/60 p-5 shadow-sm space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
@@ -264,15 +265,16 @@ export function PlanView({
           <button
             type="button"
             onClick={() => setBudgetModalOpen(true)}
-            className="w-full min-h-[44px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+            className="w-full min-h-[44px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-md shadow-sky-500/20 transition-all"
           >
+            <PawPrintIcon className="w-3.5 h-3.5 text-white" />
             <span>Kelola Anggaran</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </section>
 
         {/* Kartu Target Tabungan (Savings Goals) */}
-        <section className="rounded-2xl bg-gradient-to-br from-purple-50 via-fuchsia-50/70 to-pink-50 dark:from-purple-950/50 dark:via-slate-900 dark:to-pink-950/40 border border-purple-200/70 dark:border-purple-900/60 p-5 shadow-xs space-y-4">
+        <section className="rounded-3xl bg-gradient-to-br from-pink-100/80 via-white/95 to-fuchsia-50/90 dark:from-pink-950/50 dark:via-slate-900 dark:to-purple-950/40 border border-pink-200/80 dark:border-pink-900/60 p-5 shadow-sm space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
@@ -358,8 +360,9 @@ export function PlanView({
           <button
             type="button"
             onClick={() => setGoalModalOpen(true)}
-            className="w-full min-h-[44px] px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+            className="w-full min-h-[44px] px-4 rounded-2xl bg-gradient-to-r from-pink-500 to-fuchsia-500 hover:from-pink-600 hover:to-fuchsia-600 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-md shadow-pink-500/20 transition-all"
           >
+            <PawPrintIcon className="w-3.5 h-3.5 text-white" />
             <span>Kelola Target</span>
             <ArrowRight className="w-4 h-4" />
           </button>

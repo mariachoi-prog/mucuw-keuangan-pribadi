@@ -10,15 +10,17 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import {
+  FirebaseConfigSource,
   mapFirebaseAuthError,
   registerWithEmail,
   signInWithEmail,
   signInWithGooglePopup,
-} from '../lib/firebase';
+} from '../firebase';
+import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 
 interface GmailAuthScreenProps {
   firebaseConfigured: boolean;
-  firebaseSource: 'local' | 'env' | 'none';
+  firebaseSource: FirebaseConfigSource;
   authLoading: boolean;
   onOpenFirebaseConfig: () => void;
 }
@@ -101,41 +103,51 @@ export function GmailAuthScreen({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 flex items-center justify-center px-4 py-8">
+    <div className="min-h-screen bg-gradient-to-br from-[#F0F9FF] via-[#F8FBFF] to-[#FDF2F8] dark:from-[#090D18] dark:via-[#0F172A] dark:to-[#1E1124] flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Panel Sambutan */}
-        <section className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-blue-600 via-blue-600 to-indigo-600 text-white p-6 sm:p-8 flex flex-col justify-between shadow-lg">
-          <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-blue-100">
-              <ShieldCheck className="w-4 h-4" />
+        {/* Panel Sambutan Pastel Biru-Pink + Maskot Kucing */}
+        <section className="lg:col-span-5 rounded-3xl bg-gradient-to-br from-sky-500 via-blue-500 to-pink-500 text-white p-6 sm:p-8 flex flex-col justify-between shadow-xl shadow-sky-300/30 dark:shadow-sky-950/40 relative overflow-hidden">
+          <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-white/15 blur-xl pointer-events-none" />
+          <div className="space-y-4 relative">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-sky-50">
+              <PawPrintIcon className="w-4 h-4 text-pink-200" />
               <span>Mucuw · Sinkronisasi Real-Time Firebase</span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
-              Catatan Keuangan & Mini POS Sinkron di HP & Laptop
-            </h1>
-            <p className="text-sm text-blue-100 leading-relaxed">
-              Masuk dengan Google atau Email untuk menyimpan dompet, transaksi harian, kategori, dan pengaturan widget ke Cloud Firestore secara real-time.
+
+            <div className="flex items-center gap-3.5">
+              <KawaiiCatMascot
+                variant="coin"
+                alt="Maskot kucing kawaii Mucuw memegang koin"
+                className="w-20 h-20 rounded-3xl shrink-0"
+              />
+              <h1 className="font-display text-xl sm:text-2xl font-extrabold leading-tight">
+                Catatan Keuangan & Mini POS Pastel
+              </h1>
+            </div>
+
+            <p className="text-sm text-sky-50 leading-relaxed">
+              Masuk dengan Google atau Email untuk menyimpan semua dompet, transaksi harian, kategori, dan pengaturan widget ke Cloud Firestore secara real-time.
             </p>
           </div>
 
-          <div className="mt-8 space-y-2.5 text-xs text-blue-50 bg-white/10 rounded-2xl p-4">
+          <div className="mt-8 space-y-2.5 text-xs text-white/95 bg-white/15 backdrop-blur-sm rounded-2xl p-4 border border-white/25">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-pink-100" />
               <span>Akun baru dimulai bersih dari Rp 0 tanpa data dummy</span>
             </div>
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-pink-100" />
               <span>Data terisolasi aman per akun di users/&#123;uid&#125;/...</span>
             </div>
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>100% gratis di stack GitHub + Vercel + Firebase</span>
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-pink-100" />
+              <span>Semua dompet tampil lengkap & sinkron di HP maupun laptop</span>
             </div>
           </div>
         </section>
 
         {/* Panel Auth Firebase */}
-        <section className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 shadow-sm flex flex-col justify-center space-y-5">
+        <section className="lg:col-span-7 rounded-3xl glossy-card p-6 sm:p-8 flex flex-col justify-center space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
               <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
@@ -180,7 +192,12 @@ export function GmailAuthScreen({
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   Terhubung ke Firebase (
-                  {firebaseSource === 'env' ? 'Environment Vercel' : 'Config Manual'})
+                  {firebaseSource === 'env'
+                    ? 'Environment Vercel'
+                    : firebaseSource === 'default'
+                      ? 'mucuw-keuangan-pribadi'
+                      : 'Config Manual'}
+                  )
                 </span>
               </span>
               <button
@@ -217,16 +234,16 @@ export function GmailAuthScreen({
           </div>
 
           {/* Tab Login / Daftar Email */}
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-gradient-to-r from-sky-100/80 to-pink-100/80 dark:from-slate-800 dark:to-slate-800">
             <button
               type="button"
               onClick={() => {
                 setAuthMode('login');
                 setError(null);
               }}
-              className={`h-9 rounded-lg text-xs font-bold transition-all ${
+              className={`h-9 rounded-xl text-xs font-bold transition-all ${
                 authMode === 'login'
-                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  ? 'bg-white dark:bg-slate-900 text-pink-600 dark:text-pink-400 shadow-xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -238,9 +255,9 @@ export function GmailAuthScreen({
                 setAuthMode('register');
                 setError(null);
               }}
-              className={`h-9 rounded-lg text-xs font-bold transition-all ${
+              className={`h-9 rounded-xl text-xs font-bold transition-all ${
                 authMode === 'register'
-                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -312,9 +329,9 @@ export function GmailAuthScreen({
             <button
               type="submit"
               disabled={busy || authLoading}
-              className="w-full min-h-[46px] rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-bold shadow-xs transition-colors inline-flex items-center justify-center gap-2"
+              className="w-full min-h-[46px] rounded-2xl bg-gradient-to-r from-sky-500 via-blue-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 disabled:opacity-60 text-white text-sm font-bold shadow-md shadow-pink-300/30 dark:shadow-none transition-all inline-flex items-center justify-center gap-2"
             >
-              {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <PawPrintIcon className="w-4 h-4 text-pink-100" />}
               <span>
                 {authMode === 'login' ? 'Masuk dengan Email' : 'Daftar & Mulai dari Rp 0'}
               </span>

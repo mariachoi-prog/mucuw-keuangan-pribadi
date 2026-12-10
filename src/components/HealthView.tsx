@@ -6,11 +6,13 @@ import {
   PiggyBank,
   Scale,
   ShieldCheck,
+  Wallet,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Doughnut } from 'react-chartjs-2';
 import { MainTab, WealthChapter, WorkspaceData } from '../types/tracker';
 import { formatRupiah, toMonthKey } from '../utils/format';
+import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
@@ -37,12 +39,29 @@ export function HealthView({
 }: HealthViewProps) {
   const now = new Date();
   const currentYM = toMonthKey(now.getFullYear(), now.getMonth());
+  const [selectedWalletId, setSelectedWalletId] = useState<string>('all');
+
+  const selectedWallet = useMemo(
+    () =>
+      selectedWalletId === 'all'
+        ? null
+        : workspace.wallets.find((w) => w.id === selectedWalletId) || null,
+    [selectedWalletId, workspace.wallets],
+  );
 
   const metrics = useMemo(() => {
-    const monthlyIncome = workspace.transactions
+    const scopedTxs = selectedWallet
+      ? workspace.transactions.filter(
+          (t) => t.walletId === selectedWallet.id || t.toWalletId === selectedWallet.id,
+        )
+      : workspace.transactions;
+
+    const scopedLiquidBalance = selectedWallet ? selectedWallet.balance : totalWalletBalance;
+
+    const monthlyIncome = scopedTxs
       .filter((t) => t.type === 'income' && t.date.startsWith(currentYM))
       .reduce((s, t) => s + t.amount, 0);
-    const monthlyExpense = workspace.transactions
+    const monthlyExpense = scopedTxs
       .filter((t) => t.type === 'expense' && t.date.startsWith(currentYM))
       .reduce((s, t) => s + t.amount, 0);
 
@@ -50,14 +69,14 @@ export function HealthView({
     const refIncome =
       monthlyIncome > 0
         ? monthlyIncome
-        : workspace.transactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+        : scopedTxs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
     const refExpense =
       monthlyExpense > 0
         ? monthlyExpense
-        : workspace.transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+        : scopedTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
 
     const hasEnoughData =
-      workspace.wallets.length > 0 || workspace.transactions.length > 0 || grossAssets > 0;
+      workspace.wallets.length > 0 || scopedTxs.length > 0 || grossAssets > 0;
 
     // 1. Saving Rate (0 - 35 pts)
     const savingRate =
@@ -68,12 +87,12 @@ export function HealthView({
     // 2. Emergency Fund Months (0 - 35 pts) -> Liquid wallets / monthly expense
     const emergencyMonths =
       refExpense > 0
-        ? Number((totalWalletBalance / refExpense).toFixed(1))
-        : totalWalletBalance > 0
+        ? Number((scopedLiquidBalance / refExpense).toFixed(1))
+        : scopedLiquidBalance > 0
           ? 6
           : 0;
     const emergencyScore =
-      totalWalletBalance <= 0
+      scopedLiquidBalance <= 0
         ? 0
         : emergencyMonths >= 6
           ? 35
@@ -114,17 +133,18 @@ export function HealthView({
         badgeBg = 'bg-emerald-50 dark:bg-emerald-950/60';
       } else if (totalScore >= 55) {
         label = 'Cukup Baik';
-        colorText = 'text-blue-700 dark:text-blue-300';
-        badgeBg = 'bg-blue-50 dark:bg-blue-950/60';
+        colorText = 'text-sky-700 dark:text-sky-300';
+        badgeBg = 'bg-sky-50 dark:bg-sky-950/60';
       } else {
         label = 'Perlu Perhatian';
-        colorText = 'text-amber-700 dark:text-amber-300';
-        badgeBg = 'bg-amber-50 dark:bg-amber-950/60';
+        colorText = 'text-pink-700 dark:text-pink-300';
+        badgeBg = 'bg-pink-50 dark:bg-pink-950/60';
       }
     }
 
     return {
       hasEnoughData,
+      scopedLiquidBalance,
       refIncome,
       refExpense,
       savingRate,
@@ -139,6 +159,7 @@ export function HealthView({
   }, [
     currentYM,
     grossAssets,
+    selectedWallet,
     totalActiveDebt,
     totalCreditCardDebt,
     totalWalletBalance,
@@ -147,35 +168,122 @@ export function HealthView({
   ]);
 
   const doughnutData = {
-    labels: ['Kas & Rekening', 'Investasi', 'Aset Fisik', 'Utang & Kartu'],
+    labels: [
+      selectedWallet ? `Dompet: ${selectedWallet.name}` : 'Kas & Rekening',
+      'Investasi',
+      'Aset Fisik',
+      'Utang & Kartu',
+    ],
     datasets: [
       {
         data: [
-          Math.max(0, totalWalletBalance),
+          Math.max(0, metrics.scopedLiquidBalance),
           Math.max(0, totalInvestmentValue),
           Math.max(0, totalPhysicalAssets),
           Math.max(0, metrics.liabilities),
         ],
-        backgroundColor: ['#2563EB', '#F59E0B', '#10B981', '#F43F5E'],
+        backgroundColor: ['#38BDF8', '#F472B6', '#34D399', '#A78BFA'],
         borderWidth: 0,
       },
     ],
   };
 
   const hasChartData =
-    totalWalletBalance > 0 ||
+    metrics.scopedLiquidBalance > 0 ||
     totalInvestmentValue > 0 ||
     totalPhysicalAssets > 0 ||
     metrics.liabilities > 0;
 
   return (
     <div className="space-y-5 pb-4">
+      {/* Header Report dengan Maskot Kucing Gemas */}
+      <section className="rounded-3xl bg-gradient-to-r from-sky-100/90 via-white/95 to-pink-100/90 dark:from-sky-950/60 dark:via-slate-900 dark:to-pink-950/50 border border-pink-200/70 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <KawaiiCatMascot
+            variant="laptop"
+            alt="Maskot kucing gemas mengetik laporan keuangan"
+            className="w-16 h-16 rounded-2xl shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-pink-600 dark:text-pink-300">
+              <PawPrintIcon className="w-3.5 h-3.5" />
+              <span>Laporan & Kesehatan Finansial</span>
+            </div>
+            <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">
+              Report Keuangan {selectedWallet ? `· ${selectedWallet.name}` : 'Lengkap'}
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Pantau skor kesehatan finansial & distribusi saldo semua dompet secara real-time
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onNavigateTab('profil', 'rekening')}
+          className="min-h-[40px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-pink-500/20 shrink-0"
+        >
+          <PawPrintIcon className="w-3.5 h-3.5 text-white" />
+          <span>Kelola Rekening</span>
+        </button>
+      </section>
+
+      {/* Filter Dompet Lengkap di Report (Tanpa Batas) */}
+      {workspace.wallets.length > 0 && (
+        <section className="rounded-3xl glossy-card p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+              <Wallet className="w-4 h-4 text-sky-500" />
+              <span>Filter Dompet di Report ({workspace.wallets.length} dompet)</span>
+            </span>
+            {selectedWalletId !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setSelectedWalletId('all')}
+                className="text-[11px] font-bold text-pink-600 dark:text-pink-400 hover:underline"
+              >
+                Reset ke Semua
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedWalletId('all')}
+              className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-semibold border transition-all ${
+                selectedWalletId === 'all'
+                  ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white border-transparent shadow-xs'
+                  : 'bg-white/90 dark:bg-slate-800 border-sky-100 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-pink-300'
+              }`}
+            >
+              Semua Dompet ({formatRupiah(totalWalletBalance)})
+            </button>
+            {workspace.wallets.map((w) => {
+              const active = selectedWalletId === w.id;
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => setSelectedWalletId(active ? 'all' : w.id)}
+                  className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-semibold border transition-all ${
+                    active
+                      ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white border-transparent shadow-xs'
+                      : 'bg-white/90 dark:bg-slate-800 border-sky-100 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-pink-300'
+                  }`}
+                >
+                  {w.name} · {formatRupiah(w.balance)}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Kartu Skor Kesehatan Finansial */}
-      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
+      <section className="rounded-3xl glossy-card p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-20 h-20 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-100 dark:border-blue-900 flex flex-col items-center justify-center shrink-0">
-              <span className="text-2xl font-extrabold font-num text-blue-600 dark:text-blue-400">
+            <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-sky-100 to-pink-100 dark:from-sky-950/70 dark:to-pink-950/60 border border-pink-200/80 dark:border-pink-900 flex flex-col items-center justify-center shrink-0">
+              <span className="text-2xl font-extrabold font-num bg-gradient-to-r from-sky-600 to-pink-600 dark:from-sky-300 dark:to-pink-300 bg-clip-text text-transparent">
                 {metrics.totalScore}
               </span>
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -185,11 +293,11 @@ export function HealthView({
 
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                   Skor Kesehatan Finansial
-                </h1>
+                </h2>
                 <span
-                  className={`px-2.5 py-0.5 rounded-md text-xs font-bold ${metrics.badgeBg} ${metrics.colorText}`}
+                  className={`px-2.5 py-0.5 rounded-lg text-xs font-bold ${metrics.badgeBg} ${metrics.colorText}`}
                 >
                   {metrics.label}
                 </span>
@@ -206,9 +314,10 @@ export function HealthView({
             <button
               type="button"
               onClick={() => onNavigateTab('profil', 'rekening')}
-              className="min-h-[42px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0"
+              className="min-h-[42px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold shrink-0 inline-flex items-center gap-1.5 shadow-md shadow-pink-500/20"
             >
-              Atur Rekening Sekarang
+              <PawPrintIcon className="w-3.5 h-3.5 text-white" />
+              <span>Atur Rekening Sekarang</span>
             </button>
           )}
         </div>
@@ -217,10 +326,10 @@ export function HealthView({
       {/* 3 Indikator Utama */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         {/* 1. Rasio Tabungan */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-2.5">
+        <div className="rounded-3xl glossy-card p-4 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-              <PiggyBank className="w-4 h-4 text-blue-600" />
+              <PiggyBank className="w-4 h-4 text-sky-500" />
               <span>Rasio Tabungan</span>
             </span>
             <span
@@ -250,10 +359,10 @@ export function HealthView({
         </div>
 
         {/* 2. Dana Darurat */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-2.5">
+        <div className="rounded-3xl glossy-card p-4 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <ShieldCheck className="w-4 h-4 text-emerald-500" />
               <span>Dana Darurat</span>
             </span>
             <span
@@ -262,7 +371,7 @@ export function HealthView({
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : metrics.emergencyMonths >= 1
                     ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-rose-600 dark:text-rose-400'
+                    : 'text-pink-600 dark:text-pink-400'
               }`}
             >
               {metrics.emergencyMonths >= 6
@@ -279,15 +388,16 @@ export function HealthView({
             <span className="text-xs font-normal text-slate-500">pengeluaran/bln</span>
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Dana likuid {formatRupiah(totalWalletBalance)} dibandingkan pengeluaran {formatRupiah(metrics.refExpense)}.
+            Dana likuid {formatRupiah(metrics.scopedLiquidBalance)} dibandingkan pengeluaran{' '}
+            {formatRupiah(metrics.refExpense)}.
           </p>
         </div>
 
         {/* 3. Rasio Utang */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-2.5">
+        <div className="rounded-3xl glossy-card p-4 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-              <Scale className="w-4 h-4 text-purple-600" />
+              <Scale className="w-4 h-4 text-pink-500" />
               <span>Rasio Utang vs Aset</span>
             </span>
             <span
@@ -308,20 +418,68 @@ export function HealthView({
             {metrics.debtRatio}%
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Total kewajiban {formatRupiah(metrics.liabilities)} dari total aset kotor {formatRupiah(grossAssets)}.
+            Total kewajiban {formatRupiah(metrics.liabilities)} dari total aset kotor{' '}
+            {formatRupiah(grossAssets)}.
           </p>
         </div>
       </section>
 
+      {/* Distribusi Saldo Semua Dompet (Tampil Lengkap Tanpa Batas) */}
+      {workspace.wallets.length > 0 && (
+        <section className="rounded-3xl glossy-card p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
+              <PawPrintIcon className="w-4 h-4 text-pink-500" />
+              <span>Distribusi Saldo Semua Dompet ({workspace.wallets.length})</span>
+            </h2>
+            <span className="text-xs font-bold font-num text-sky-700 dark:text-sky-300">
+              Total {formatRupiah(totalWalletBalance)}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {workspace.wallets.map((w) => {
+              const sharePct =
+                totalWalletBalance > 0
+                  ? Math.max(0, Math.min(100, Math.round((w.balance / totalWalletBalance) * 100)))
+                  : 0;
+              return (
+                <div
+                  key={w.id}
+                  className="p-3 rounded-2xl bg-gradient-to-br from-sky-50/70 via-white to-pink-50/70 dark:from-slate-800/80 dark:to-slate-900 border border-pink-100/80 dark:border-slate-700 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {w.name}
+                    </span>
+                    <span className="text-[11px] font-bold text-pink-600 dark:text-pink-300 tabular-nums shrink-0">
+                      {sharePct}%
+                    </span>
+                  </div>
+                  <p className="text-sm font-extrabold font-num text-slate-900 dark:text-white">
+                    {formatRupiah(w.balance)}
+                  </p>
+                  <div className="h-1.5 rounded-full bg-sky-100 dark:bg-slate-700 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-sky-400 to-pink-400"
+                      style={{ width: `${sharePct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Grafik Komposisi & Rekomendasi */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-5 rounded-3xl glossy-card p-5 flex flex-col justify-between">
           <h2 className="font-display text-base font-bold text-slate-900 dark:text-white mb-3">
             Komposisi Aset & Kewajiban
           </h2>
           {!hasChartData ? (
             <div className="py-10 text-center space-y-2">
-              <HeartPulse className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+              <HeartPulse className="w-8 h-8 text-pink-300 dark:text-pink-600 mx-auto" />
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Grafik akan muncul otomatis setelah kamu mencatat rekening, investasi, aset, atau utang.
               </p>
@@ -344,12 +502,12 @@ export function HealthView({
           )}
         </div>
 
-        <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
+        <div className="lg:col-span-7 rounded-3xl glossy-card p-5 space-y-3">
           <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
             Langkah Peningkatan Kesehatan Finansial
           </h2>
           <div className="space-y-2.5 text-xs">
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 flex items-start gap-2.5">
+            <div className="p-3 rounded-2xl bg-sky-50/70 dark:bg-slate-800/70 flex items-start gap-2.5">
               {metrics.savingRate >= 20 ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               ) : (
@@ -365,7 +523,7 @@ export function HealthView({
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 flex items-start gap-2.5">
+            <div className="p-3 rounded-2xl bg-pink-50/70 dark:bg-slate-800/70 flex items-start gap-2.5">
               {metrics.emergencyMonths >= 3 ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               ) : (
@@ -381,7 +539,7 @@ export function HealthView({
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 flex items-start gap-2.5">
+            <div className="p-3 rounded-2xl bg-sky-50/70 dark:bg-slate-800/70 flex items-start gap-2.5">
               {metrics.debtRatio <= 35 ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               ) : (

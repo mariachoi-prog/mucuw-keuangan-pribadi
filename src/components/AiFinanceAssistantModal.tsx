@@ -1,8 +1,8 @@
 import { Bot, Send, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import catMascotImg from '../assets/images/cat_roadmap_mascot_1796112632626.jpg';
 import { CategoryItem, WorkspaceData } from '../types/tracker';
 import { formatRupiah, getTodayYMD, toMonthKey } from '../utils/format';
+import { KawaiiCatMascot } from './PawAccent';
 
 interface ChatMessage {
   id: string;
@@ -191,14 +191,14 @@ export function AiFinanceAssistantModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg h-[86vh] sm:h-[640px] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div className="w-full sm:max-w-lg h-[86vh] sm:h-[640px] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-pink-950/50 shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="px-4 py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-3.5 bg-gradient-to-r from-sky-500 via-blue-500 to-pink-500 text-white flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <img
-              src={catMascotImg}
-              alt="Maskot Asisten Keuangan"
-              className="w-10 h-10 rounded-full object-cover border-2 border-white/60 shrink-0 bg-white"
+            <KawaiiCatMascot
+              variant="coach"
+              alt="Maskot kucing kawaii Asisten Keuangan"
+              className="w-10 h-10 rounded-full shrink-0"
             />
             <div className="min-w-0">
               <h2 className="font-display text-sm sm:text-base font-bold truncate flex items-center gap-1.5">
@@ -237,8 +237,8 @@ export function AiFinanceAssistantModal({
               <div
                 className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
                   msg.role === 'user'
-                    ? 'bg-blue-600 text-white rounded-br-sm'
-                    : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-sm shadow-xs'
+                    ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white rounded-br-sm'
+                    : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-sky-100 dark:border-slate-800 rounded-bl-sm shadow-xs'
                 }`}
               >
                 {msg.text}
@@ -282,7 +282,7 @@ export function AiFinanceAssistantModal({
             type="submit"
             disabled={!input.trim()}
             aria-label="Kirim pertanyaan"
-            className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white flex items-center justify-center transition-colors"
+            className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 disabled:opacity-50 text-white flex items-center justify-center transition-all"
           >
             <Send className="w-4 h-4" />
           </button>

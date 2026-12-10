@@ -1,14 +1,17 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Camera, Plus, Trash2, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Camera, Plus, Trash2, Wallet, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { WALLET_PRESETS } from '../data/defaults';
 import {
   CategoryItem,
   HouseholdMember,
   TransactionItem,
   TransactionType,
   WalletAccount,
+  WalletGroup,
 } from '../types/tracker';
 import { formatRupiah, getCurrentTimeHM, getTodayYMD } from '../utils/format';
 import { CategoryIcon } from './CategoryIcon';
+import { PawPrintIcon } from './PawAccent';
 
 export interface TxModalInitial {
   type?: TransactionType;
@@ -63,13 +66,25 @@ export function TransactionModal({
   const [recordedBy, setRecordedBy] = useState(activeMemberName);
   const [error, setError] = useState<string | null>(null);
 
-  // Quick wallet inline creation if user has 0 wallets
+  // Quick wallet inline creation
   const [showQuickWallet, setShowQuickWallet] = useState(false);
   const [quickWalletName, setQuickWalletName] = useState('');
+  const [quickWalletInst, setQuickWalletInst] = useState('');
+  const [quickWalletGroup, setQuickWalletGroup] = useState<WalletGroup>('bank');
   const [quickWalletBal, setQuickWalletBal] = useState('');
 
+  const wasOpenRef = useRef(false);
+
+  // Initialize form ONLY when modal opens (or editingTx changes), so adding a quick wallet won't clear typed inputs
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    const justOpened = !wasOpenRef.current;
+    wasOpenRef.current = true;
+    if (!justOpened && !editingTx) return;
+
     setError(null);
     setShowQuickWallet(false);
     if (editingTx) {
@@ -98,6 +113,18 @@ export function TransactionModal({
     setRecordedBy(activeMemberName);
   }, [activeMemberName, editingTx, initial, open, wallets]);
 
+  // Ensure walletId auto-fills if wallets arrive asynchronously while empty
+  useEffect(() => {
+    if (!open) return;
+    if (!walletId && wallets.length > 0) {
+      setWalletId(wallets[0].id);
+    }
+    if (type === 'transfer' && !toWalletId && wallets.length > 1) {
+      const alt = wallets.find((w) => w.id !== (walletId || wallets[0]?.id));
+      if (alt) setToWalletId(alt.id);
+    }
+  }, [open, type, walletId, toWalletId, wallets]);
+
   const filteredCategories = useMemo(
     () => categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense')),
     [categories, type],
@@ -121,13 +148,14 @@ export function TransactionModal({
     const cleanName = quickWalletName.trim() || 'Dompet Utama';
     const created = onQuickAddWallet({
       name: cleanName,
-      institution: cleanName,
-      group: 'cash',
+      institution: quickWalletInst.trim() || cleanName,
+      group: quickWalletGroup,
       balance: Number(quickWalletBal) || 0,
     });
     setWalletId(created.id);
     setShowQuickWallet(false);
     setQuickWalletName('');
+    setQuickWalletInst('');
     setQuickWalletBal('');
   };
 
@@ -182,10 +210,11 @@ export function TransactionModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-sm p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 px-5 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-100 dark:border-slate-800">
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-            {editingTx ? 'Edit Transaksi' : 'Catat Transaksi'}
+      <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-pink-100 dark:border-slate-800 shadow-2xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 px-5 py-4 bg-gradient-to-r from-sky-50/95 via-white/95 to-pink-50/95 dark:from-slate-900/95 dark:via-slate-900/95 dark:to-slate-900/95 backdrop-blur-md border-b border-pink-100/80 dark:border-slate-800">
+          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
+            <PawPrintIcon className="w-5 h-5 text-pink-500" />
+            <span>{editingTx ? 'Edit Transaksi' : 'Catat Transaksi'}</span>
           </h2>
           <div className="flex items-center gap-1.5">
             {!editingTx && onSwitchToAiScan && (
@@ -195,7 +224,7 @@ export function TransactionModal({
                   onClose();
                   onSwitchToAiScan();
                 }}
-                className="min-h-[36px] px-3 rounded-xl bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-950 text-blue-600 dark:text-blue-400 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                className="min-h-[36px] px-3 rounded-xl bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-950 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors border border-sky-200/80 dark:border-sky-800"
               >
                 <Camera className="w-3.5 h-3.5" />
                 <span>Scan Struk AI</span>
@@ -205,7 +234,7 @@ export function TransactionModal({
               type="button"
               onClick={onClose}
               aria-label="Tutup modal"
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-pink-50 dark:hover:bg-slate-800"
             >
               <X className="w-5 h-5" />
             </button>
@@ -214,13 +243,13 @@ export function TransactionModal({
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           {/* 3 Tabs: Pengeluaran, Pemasukan, Transfer */}
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-sky-50/80 dark:bg-slate-800 border border-sky-100 dark:border-slate-700">
             <button
               type="button"
               onClick={() => handleTypeSwitch('expense')}
-              className={`min-h-[40px] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
+              className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
                 type === 'expense'
-                  ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm'
+                  ? 'bg-white dark:bg-slate-900 text-pink-600 dark:text-pink-400 shadow-sm'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -230,7 +259,7 @@ export function TransactionModal({
             <button
               type="button"
               onClick={() => handleTypeSwitch('income')}
-              className={`min-h-[40px] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
+              className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
                 type === 'income'
                   ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
                   : 'text-slate-600 dark:text-slate-300'
@@ -242,9 +271,9 @@ export function TransactionModal({
             <button
               type="button"
               onClick={() => handleTypeSwitch('transfer')}
-              className={`min-h-[40px] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
+              className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
                 type === 'transfer'
-                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                  ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -259,7 +288,7 @@ export function TransactionModal({
               Nominal (Rp)
             </label>
             <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-pink-500">
                 Rp
               </span>
               <input
@@ -269,7 +298,7 @@ export function TransactionModal({
                 value={amountStr}
                 onChange={(e) => setAmountStr(e.target.value)}
                 placeholder="0"
-                className="w-full h-12 pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-lg font-bold font-num text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full h-12 pl-10 pr-4 rounded-2xl bg-sky-50/40 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-lg font-bold font-num text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-pink-400"
               />
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -278,7 +307,7 @@ export function TransactionModal({
                   key={val}
                   type="button"
                   onClick={() => setAmountStr(String(val))}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-300 tabular-nums"
+                  className="px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-slate-800 hover:bg-pink-50 dark:hover:bg-pink-950/40 border border-sky-100 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-300 tabular-nums"
                 >
                   {formatRupiah(val)}
                 </button>
@@ -302,7 +331,7 @@ export function TransactionModal({
                     ? 'cth: Gaji bulanan, proyek desain'
                     : 'cth: Makan siang, isi bensin'
               }
-              className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full h-11 px-3.5 rounded-2xl bg-sky-50/40 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-pink-400"
             />
           </div>
 
@@ -320,10 +349,10 @@ export function TransactionModal({
                       key={cat.id}
                       type="button"
                       onClick={() => setCategoryId(cat.id)}
-                      className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-left text-xs font-semibold flex items-center gap-2 transition-all ${
+                      className={`min-h-[42px] px-2.5 py-2 rounded-2xl border text-left text-xs font-semibold flex items-center gap-2 transition-all ${
                         selected
-                          ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
-                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          ? 'border-pink-400 bg-gradient-to-r from-sky-50 to-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 shadow-xs'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:bg-sky-50/50 dark:hover:bg-slate-800'
                       }`}
                     >
                       <span
@@ -339,132 +368,176 @@ export function TransactionModal({
             </div>
           )}
 
-          {/* Rekening Sumber & Tujuan */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  {type === 'transfer' ? 'Dari Rekening' : type === 'income' ? 'Masuk ke Rekening' : 'Sumber Rekening'}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowQuickWallet((v) => !v)}
-                  className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 inline-flex items-center gap-0.5"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>Tambah Cepat</span>
-                </button>
-              </div>
-              <select
-                value={walletId}
-                onChange={(e) => setWalletId(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+          {/* Pilih Aset / Semua Dompet & Rekening (Tampil Lengkap Tanpa Batas) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5 text-sky-500" />
+                <span>
+                  {type === 'transfer'
+                    ? `Pilih Aset Sumber (${wallets.length} dompet)`
+                    : type === 'income'
+                      ? `Pilih Aset Masuk (${wallets.length} dompet)`
+                      : `Pilih Aset / Rekening (${wallets.length} dompet)`}
+                </span>
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowQuickWallet((v) => !v)}
+                className="text-xs font-bold text-pink-600 dark:text-pink-400 inline-flex items-center gap-0.5 hover:underline"
               >
-                {wallets.length === 0 ? (
-                  <option value="">Belum ada rekening</option>
-                ) : (
-                  wallets.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name} ({formatRupiah(w.balance)})
-                    </option>
-                  ))
-                )}
-              </select>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Dompet</span>
+              </button>
             </div>
 
-            {type === 'transfer' ? (
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
-                  Ke Rekening Tujuan
-                </label>
-                <select
-                  value={toWalletId}
-                  onChange={(e) => setToWalletId(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            {wallets.length === 0 ? (
+              <div className="p-3.5 rounded-2xl bg-sky-50/70 dark:bg-slate-800 border border-sky-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2">
+                <span>Belum ada dompet. Buat dompet pertamamu sekarang.</span>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickWallet(true)}
+                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-pink-500 text-white font-bold shrink-0"
                 >
-                  <option value="">Pilih tujuan...</option>
-                  {wallets
-                    .filter((w) => w.id !== walletId)
-                    .map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name} ({formatRupiah(w.balance)})
-                      </option>
-                    ))}
-                </select>
+                  + Buat
+                </button>
               </div>
             ) : (
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
-                  Tanggal
-                </label>
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {wallets.map((w) => {
+                  const selected = walletId === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => setWalletId(w.id)}
+                      className={`min-h-[52px] px-3 py-2 rounded-2xl border text-left transition-all flex flex-col justify-center ${
+                        selected
+                          ? 'border-pink-400 bg-gradient-to-br from-sky-50 via-white to-pink-50 dark:from-sky-950/60 dark:to-pink-950/50 ring-2 ring-pink-300/60 dark:ring-pink-700 shadow-xs'
+                          : 'border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:border-sky-300'
+                      }`}
+                    >
+                      <span className="text-xs font-bold text-slate-900 dark:text-white truncate w-full">
+                        {w.name}
+                      </span>
+                      <span className="text-[11px] font-semibold font-num text-sky-700 dark:text-sky-300 truncate w-full">
+                        {formatRupiah(w.balance)}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
 
-          {type === 'transfer' && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
-                Tanggal Transfer
+          {/* Rekening Tujuan Transfer (Tampil Lengkap Tanpa Batas) */}
+          {type === 'transfer' && wallets.length > 0 && (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Ke Rekening Tujuan
               </label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {wallets
+                  .filter((w) => w.id !== walletId)
+                  .map((w) => {
+                    const selected = toWalletId === w.id;
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => setToWalletId(w.id)}
+                        className={`min-h-[52px] px-3 py-2 rounded-2xl border text-left transition-all flex flex-col justify-center ${
+                          selected
+                            ? 'border-sky-400 bg-gradient-to-br from-pink-50 via-white to-sky-50 dark:from-pink-950/50 dark:to-sky-950/60 ring-2 ring-sky-300/60 dark:ring-sky-700 shadow-xs'
+                            : 'border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:border-pink-300'
+                        }`}
+                      >
+                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate w-full">
+                          {w.name}
+                        </span>
+                        <span className="text-[11px] font-semibold font-num text-pink-600 dark:text-pink-300 truncate w-full">
+                          {formatRupiah(w.balance)}
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
             </div>
           )}
 
           {/* Quick Wallet Box */}
           {showQuickWallet && (
-            <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 space-y-2">
-              <p className="text-xs font-semibold text-blue-900 dark:text-blue-200">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-br from-sky-50 to-pink-50 dark:from-sky-950/50 dark:to-pink-950/30 border border-pink-200 dark:border-pink-900/60 space-y-2.5">
+              <p className="text-xs font-bold text-slate-800 dark:text-white">
                 Buat Rekening / Dompet Cepat
               </p>
+              <div className="flex flex-wrap gap-1.5">
+                {WALLET_PRESETS.map((p) => (
+                  <button
+                    key={p.name}
+                    type="button"
+                    onClick={() => {
+                      setQuickWalletName(p.name);
+                      setQuickWalletInst(p.institution);
+                      setQuickWalletGroup(p.group);
+                    }}
+                    className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-pink-400"
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
                   type="text"
                   value={quickWalletName}
                   onChange={(e) => setQuickWalletName(e.target.value)}
-                  placeholder="cth: Mandiri, GoPay, Tunai"
-                  className="h-10 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
+                  placeholder="cth: Mandiri, blu, SeaBank, GoPay"
+                  className="h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 text-xs"
                 />
                 <input
                   type="number"
                   value={quickWalletBal}
                   onChange={(e) => setQuickWalletBal(e.target.value)}
                   placeholder="Saldo awal (Rp)"
-                  className="h-10 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
+                  className="h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 text-xs font-num"
                 />
               </div>
               <button
                 type="button"
                 onClick={handleCreateQuickWallet}
-                className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-pink-500 text-white text-xs font-bold hover:opacity-95 shadow-xs"
               >
-                Simpan Rekening
+                Simpan Dompet ke Cloud
               </button>
             </div>
           )}
 
-          {/* Catatan */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
-              Catatan (Opsional)
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Tambahkan detail singkat..."
-              className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+          {/* Tanggal & Catatan */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                {type === 'transfer' ? 'Tanggal Transfer' : 'Tanggal'}
+              </label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full h-11 px-3 rounded-2xl bg-sky-50/40 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-pink-400"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                Catatan (Opsional)
+              </label>
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Tambahkan detail singkat..."
+                className="w-full h-11 px-3.5 rounded-2xl bg-sky-50/40 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-pink-400"
+              />
+            </div>
           </div>
 
           {householdMembers.length > 1 && (
@@ -475,7 +548,7 @@ export function TransactionModal({
               <select
                 value={recordedBy}
                 onChange={(e) => setRecordedBy(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full h-11 px-3 rounded-2xl bg-sky-50/40 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-pink-400"
               >
                 {householdMembers.map((m) => (
                   <option key={m.id} value={m.name}>
@@ -487,7 +560,7 @@ export function TransactionModal({
           )}
 
           {error && (
-            <p className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-xs font-semibold text-rose-700 dark:text-rose-300">
+            <p className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-xs font-semibold text-rose-700 dark:text-rose-300">
               {error}
             </p>
           )}
@@ -500,7 +573,7 @@ export function TransactionModal({
                   onDelete(editingTx.id);
                   onClose();
                 }}
-                className="min-h-[46px] px-4 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-rose-100 dark:hover:bg-rose-950"
+                className="min-h-[46px] px-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-rose-100 dark:hover:bg-rose-950"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>Hapus</span>
@@ -508,9 +581,10 @@ export function TransactionModal({
             )}
             <button
               type="submit"
-              className="flex-1 min-h-[46px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition-colors"
+              className="flex-1 min-h-[46px] rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-sm font-bold shadow-md shadow-pink-500/20 inline-flex items-center justify-center gap-2 transition-all"
             >
-              {editingTx ? 'Simpan Perubahan' : 'Simpan Transaksi'}
+              <PawPrintIcon className="w-4 h-4 text-white" />
+              <span>{editingTx ? 'Simpan Perubahan' : 'Simpan Transaksi'}</span>
             </button>
           </div>
         </form>

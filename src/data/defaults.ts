@@ -132,15 +132,16 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
 
 export const WALLET_PRESETS = [
   { name: "Livin' by Mandiri", institution: 'Bank Mandiri', group: 'bank' as const },
+  { name: 'blu by BCA', institution: 'BCA Digital', group: 'digital_bank' as const },
+  { name: 'SeaBank', institution: 'SeaBank Indonesia', group: 'digital_bank' as const },
   { name: 'BCA', institution: 'Bank Central Asia', group: 'bank' as const },
   { name: 'BRI', institution: 'Bank BRI', group: 'bank' as const },
-  { name: 'SeaBank', institution: 'SeaBank Indonesia', group: 'digital_bank' as const },
-  { name: 'Blu BCA', institution: 'BCA Digital', group: 'digital_bank' as const },
   { name: 'Bank Jago', institution: 'Bank Jago', group: 'digital_bank' as const },
   { name: 'GoPay', institution: 'GoPay', group: 'ewallet' as const },
-  { name: 'OVO', institution: 'OVO', group: 'ewallet' as const },
   { name: 'DANA', institution: 'DANA', group: 'ewallet' as const },
-  { name: 'Dompet Tunai', institution: 'Uang Tunai', group: 'cash' as const },
+  { name: 'OVO', institution: 'OVO', group: 'ewallet' as const },
+  { name: 'ShopeePay', institution: 'ShopeePay', group: 'ewallet' as const },
+  { name: 'Cash (Tunai)', institution: 'Uang Tunai', group: 'cash' as const },
 ];
 
 export const FINANCE_QUOTES = [

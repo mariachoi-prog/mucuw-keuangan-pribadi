@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CategoryItem, TransactionItem, WalletAccount } from '../types/tracker';
 import { formatRupiah, getCurrentTimeHM, getTodayYMD } from '../utils/format';
+import { PawPrintIcon } from './PawAccent';
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -247,6 +248,12 @@ export function AiQuickInputModal({
     setSpeechSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => {
+    if (open && !walletId && wallets.length > 0) {
+      setWalletId(wallets[0].id);
+    }
+  }, [open, walletId, wallets]);
 
   const filteredCategories = useMemo(
     () => categories.filter((c) => c.type === txType),
@@ -539,7 +546,7 @@ export function AiQuickInputModal({
             <button
               type="submit"
               disabled={!textInput.trim()}
-              className="w-full min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2"
+              className="w-full min-h-[44px] rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 disabled:opacity-50 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-md shadow-pink-500/20"
             >
               <Send className="w-4 h-4" />
               <span>Ubah Jadi Draf Transaksi</span>
@@ -631,7 +638,7 @@ export function AiQuickInputModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-2.5">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                     Kategori
@@ -651,30 +658,41 @@ export function AiQuickInputModal({
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Rekening / Dompet
+                    Rekening / Dompet ({wallets.length} tersedia)
                   </label>
-                  <select
-                    value={walletId}
-                    onChange={(e) => setWalletId(e.target.value)}
-                    className="w-full h-10 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
-                  >
-                    {wallets.length === 0 ? (
-                      <option value="">Otomatis buat dompet</option>
-                    ) : (
-                      wallets.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name} ({formatRupiah(w.balance)})
-                        </option>
-                      ))
-                    )}
-                  </select>
+                  {wallets.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Otomatis membuat dompet default saat disimpan.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {wallets.map((w) => {
+                        const active = walletId === w.id;
+                        return (
+                          <button
+                            key={w.id}
+                            type="button"
+                            onClick={() => setWalletId(w.id)}
+                            className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                              active
+                                ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white border-transparent shadow-xs'
+                                : 'bg-white dark:bg-slate-900 border-sky-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-pink-300'
+                            }`}
+                          >
+                            {w.name} ({formatRupiah(w.balance)})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
 
               <button
                 type="submit"
-                className="w-full min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
+                className="w-full min-h-[44px] rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-md shadow-pink-500/20"
               >
+                <PawPrintIcon className="w-4 h-4 text-white" />
                 <Plus className="w-4 h-4" />
                 <span>Simpan Transaksi ke Firestore</span>
               </button>

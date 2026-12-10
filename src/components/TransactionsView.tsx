@@ -7,6 +7,7 @@ import {
   Download,
   Filter,
   Search,
+  Wallet,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CategoryItem, TransactionItem, TransactionType, WorkspaceData } from '../types/tracker';
@@ -19,6 +20,7 @@ import {
   toMonthKey,
 } from '../utils/format';
 import { CategoryIcon } from './CategoryIcon';
+import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 import { TxModalInitial } from './TransactionModal';
 
 type TimeFilterTab = 'hari' | 'minggu' | 'bulan' | 'tahun' | 'semua';
@@ -152,9 +154,40 @@ export function TransactionsView({
 
   return (
     <div className="space-y-4 pb-4">
+      {/* Header Transaksi dengan Maskot Kucing Gemas */}
+      <section className="rounded-3xl bg-gradient-to-r from-sky-100/90 via-white/95 to-pink-100/90 dark:from-sky-950/60 dark:via-slate-900 dark:to-pink-950/50 border border-pink-200/70 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <KawaiiCatMascot
+            variant="laptop"
+            alt="Maskot kucing gemas mencatat transaksi"
+            className="w-16 h-16 rounded-2xl shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-pink-600 dark:text-pink-300">
+              <PawPrintIcon className="w-3.5 h-3.5" />
+              <span>Buku Kas & Mutasi</span>
+            </div>
+            <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">
+              Catatan Transaksi
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+              {filteredTransactions.length} transaksi ditampilkan · {workspace.wallets.length} dompet
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onOpenNewTx({ type: 'expense' })}
+          className="min-h-[42px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-pink-500/20 shrink-0"
+        >
+          <PawPrintIcon className="w-3.5 h-3.5 text-white" />
+          <span>Catat Baru</span>
+        </button>
+      </section>
+
       {/* Tab Filter Waktu & Pemilih Bulan */}
-      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-xs space-y-3">
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+      <section className="rounded-3xl glossy-card p-3.5 sm:p-4 space-y-3">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-2xl bg-sky-50/90 dark:bg-slate-800">
           {(
             [
               { id: 'hari', label: 'Hari Ini' },
@@ -173,9 +206,9 @@ export function TransactionsView({
                   setTimeTab(tab.id);
                   setSelectedDayYMD(null);
                 }}
-                className={`flex-1 min-w-[68px] min-h-[38px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                className={`flex-1 min-w-[68px] min-h-[38px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                   active
-                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                    ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -186,7 +219,7 @@ export function TransactionsView({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1 rounded-xl bg-slate-50 dark:bg-slate-800 px-1.5 py-1 border border-slate-200/70 dark:border-slate-700">
+          <div className="inline-flex items-center gap-1 rounded-2xl bg-sky-50/80 dark:bg-slate-800 px-1.5 py-1 border border-sky-100 dark:border-slate-700">
             <button
               type="button"
               onClick={() => {
@@ -196,7 +229,7 @@ export function TransactionsView({
                 setSelectedDayYMD(null);
               }}
               aria-label="Bulan sebelumnya"
-              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700"
+              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -212,7 +245,7 @@ export function TransactionsView({
                 setSelectedDayYMD(null);
               }}
               aria-label="Bulan berikutnya"
-              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700"
+              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -222,7 +255,7 @@ export function TransactionsView({
             <button
               type="button"
               onClick={() => setSelectedDayYMD(null)}
-              className="px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-semibold"
+              className="px-3 py-1.5 rounded-xl bg-pink-50 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 text-xs font-semibold border border-pink-200 dark:border-pink-800"
             >
               Filter tanggal: {selectedDayYMD} (Hapus)
             </button>
@@ -230,12 +263,63 @@ export function TransactionsView({
         </div>
       </section>
 
+      {/* Filter Dompet Lengkap Tanpa Batas */}
+      {workspace.wallets.length > 0 && (
+        <section className="rounded-3xl glossy-card p-3.5 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+              <Wallet className="w-3.5 h-3.5 text-sky-500" />
+              <span>Filter Dompet ({workspace.wallets.length})</span>
+            </span>
+            {walletFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setWalletFilter('all')}
+                className="text-[11px] font-bold text-pink-600 dark:text-pink-400 hover:underline"
+              >
+                Tampilkan Semua
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setWalletFilter('all')}
+              className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-semibold transition-all border ${
+                walletFilter === 'all'
+                  ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white border-transparent shadow-xs'
+                  : 'bg-white/90 dark:bg-slate-800 border-sky-100 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-pink-300'
+              }`}
+            >
+              Semua Dompet
+            </button>
+            {workspace.wallets.map((w) => {
+              const active = walletFilter === w.id;
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => setWalletFilter(active ? 'all' : w.id)}
+                  className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-semibold transition-all border ${
+                    active
+                      ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white border-transparent shadow-xs'
+                      : 'bg-white/90 dark:bg-slate-800 border-sky-100 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-pink-300'
+                  }`}
+                >
+                  {w.name}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Spending Heatmap Accordion */}
-      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+      <section className="rounded-3xl glossy-card overflow-hidden">
         <button
           type="button"
           onClick={() => setHeatmapOpen((v) => !v)}
-          className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors"
+          className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-sky-50/50 dark:hover:bg-slate-800/50 transition-colors"
         >
           <div>
             <h2 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white">
@@ -253,7 +337,7 @@ export function TransactionsView({
         </button>
 
         {heatmapOpen && (
-          <div className="px-4 pb-4 pt-1 space-y-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="px-4 pb-4 pt-1 space-y-3 border-t border-pink-100/70 dark:border-slate-800">
             <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold text-slate-400">
               <span>Sen</span>
               <span>Sel</span>
@@ -275,14 +359,14 @@ export function TransactionsView({
                 const isSelected = selectedDayYMD === ymd;
 
                 let cellStyle =
-                  'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
+                  'bg-sky-50/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
                 if (spent > 0) {
-                  if (ratio >= 0.75) cellStyle = 'bg-rose-500 text-white dark:bg-rose-600';
+                  if (ratio >= 0.75) cellStyle = 'bg-pink-500 text-white dark:bg-pink-600';
                   else if (ratio >= 0.45)
-                    cellStyle = 'bg-amber-400 text-slate-900 dark:bg-amber-500 dark:text-slate-950';
+                    cellStyle = 'bg-pink-300 text-pink-950 dark:bg-pink-500 dark:text-white';
                   else if (ratio >= 0.2)
                     cellStyle =
-                      'bg-amber-200 text-amber-900 dark:bg-amber-900/70 dark:text-amber-200';
+                      'bg-sky-200 text-sky-950 dark:bg-sky-800/80 dark:text-sky-100';
                   else
                     cellStyle =
                       'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300';
@@ -294,9 +378,9 @@ export function TransactionsView({
                     type="button"
                     title={spent > 0 ? `${ymd}: ${formatRupiah(spent)}` : `${ymd}: Rp 0`}
                     onClick={() => setSelectedDayYMD(isSelected ? null : ymd)}
-                    className={`h-9 rounded-lg text-xs font-semibold tabular-nums transition-all ${cellStyle} ${
+                    className={`h-9 rounded-xl text-xs font-semibold tabular-nums transition-all ${cellStyle} ${
                       isSelected
-                        ? 'ring-2 ring-blue-600 ring-offset-1 dark:ring-offset-slate-900'
+                        ? 'ring-2 ring-pink-500 ring-offset-1 dark:ring-offset-slate-900'
                         : ''
                     }`}
                   >
@@ -309,11 +393,11 @@ export function TransactionsView({
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
               <span>Lebih hemat</span>
               <div className="flex items-center gap-1">
-                <span className="w-3 h-3 rounded bg-slate-100 dark:bg-slate-800 inline-block" />
+                <span className="w-3 h-3 rounded bg-sky-50 dark:bg-slate-800 inline-block" />
                 <span className="w-3 h-3 rounded bg-emerald-100 dark:bg-emerald-950/70 inline-block" />
-                <span className="w-3 h-3 rounded bg-amber-200 dark:bg-amber-900/70 inline-block" />
-                <span className="w-3 h-3 rounded bg-amber-400 dark:bg-amber-500 inline-block" />
-                <span className="w-3 h-3 rounded bg-rose-500 inline-block" />
+                <span className="w-3 h-3 rounded bg-sky-200 dark:bg-sky-800 inline-block" />
+                <span className="w-3 h-3 rounded bg-pink-300 dark:bg-pink-500 inline-block" />
+                <span className="w-3 h-3 rounded bg-pink-500 inline-block" />
               </div>
               <span>Pengeluaran tinggi</span>
             </div>
@@ -322,7 +406,7 @@ export function TransactionsView({
       </section>
 
       {/* Pencarian, Filter, Scan AI & Unduh Laporan */}
-      <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-xs space-y-3">
+      <section className="rounded-3xl glossy-card p-3.5 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[180px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -331,7 +415,7 @@ export function TransactionsView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari deskripsi atau catatan..."
-              className="w-full h-10 pl-9 pr-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full h-10 pl-9 pr-3 rounded-2xl bg-sky-50/50 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-pink-400"
             />
           </div>
 
@@ -339,10 +423,10 @@ export function TransactionsView({
             type="button"
             onClick={() => setFilterOpen((v) => !v)}
             aria-label="Filter kategori, tipe, dan rekening"
-            className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+            className={`min-h-[40px] px-3 rounded-2xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
               typeFilter !== 'all' || categoryFilter !== 'all' || walletFilter !== 'all'
-                ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
-                : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                ? 'border-pink-400 bg-pink-50 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300'
+                : 'border-sky-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800'
             }`}
           >
             <Filter className="w-4 h-4" />
@@ -353,7 +437,7 @@ export function TransactionsView({
             type="button"
             onClick={onOpenAiScan}
             aria-label="Scan struk dengan kamera AI"
-            className="min-h-[40px] px-3 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-xs font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-100 inline-flex items-center gap-1.5"
+            className="min-h-[40px] px-3 rounded-2xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 text-xs font-bold text-sky-700 dark:text-sky-300 hover:bg-sky-100 inline-flex items-center gap-1.5"
           >
             <Camera className="w-4 h-4" />
             <span>Scan AI</span>
@@ -363,7 +447,7 @@ export function TransactionsView({
             type="button"
             onClick={onExportCsv}
             aria-label="Ekspor laporan ke CSV / Google Sheets"
-            className="min-h-[40px] px-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950 inline-flex items-center gap-1.5"
+            className="min-h-[40px] px-3 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950 inline-flex items-center gap-1.5"
           >
             <Download className="w-4 h-4" />
             <span className="hidden sm:inline">Ekspor CSV / Sheets</span>
@@ -372,11 +456,11 @@ export function TransactionsView({
         </div>
 
         {filterOpen && (
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="pt-2 border-t border-pink-100/70 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as 'all' | TransactionType)}
-              className="h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+              className="h-10 px-3 rounded-xl bg-sky-50/50 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-xs font-semibold"
             >
               <option value="all">Semua Tipe Transaksi</option>
               <option value="expense">Hanya Pengeluaran</option>
@@ -386,7 +470,7 @@ export function TransactionsView({
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+              className="h-10 px-3 rounded-xl bg-sky-50/50 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-xs font-semibold"
             >
               <option value="all">Semua Kategori</option>
               {categories.map((c) => (
@@ -398,7 +482,7 @@ export function TransactionsView({
             <select
               value={walletFilter}
               onChange={(e) => setWalletFilter(e.target.value)}
-              className="h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+              className="h-10 px-3 rounded-xl bg-sky-50/50 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-xs font-semibold"
             >
               <option value="all">Semua Rekening</option>
               {workspace.wallets.map((w) => (
@@ -413,44 +497,13 @@ export function TransactionsView({
 
       {/* Daftar Transaksi / Empty State */}
       {groupedTransactions.length === 0 ? (
-        <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-6 py-12 text-center shadow-xs space-y-4">
-          <div className="mx-auto w-24 h-24 rounded-2xl bg-blue-50 dark:bg-blue-950/40 flex items-center justify-center">
-            <svg viewBox="0 0 80 80" className="w-16 h-16" fill="none">
-              <path
-                d="M20 14C20 11.7909 21.7909 10 24 10H56C58.2091 10 60 11.7909 60 14V68L54 63L48 68L42 63L36 68L30 63L24 68L20 64V14Z"
-                className="fill-white dark:fill-slate-800 stroke-blue-500"
-                strokeWidth="2.5"
-              />
-              <line
-                x1="28"
-                y1="24"
-                x2="52"
-                y2="24"
-                className="stroke-blue-300 dark:stroke-blue-700"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-              <line
-                x1="28"
-                y1="34"
-                x2="48"
-                y2="34"
-                className="stroke-slate-300 dark:stroke-slate-600"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-              <line
-                x1="28"
-                y1="44"
-                x2="42"
-                y2="44"
-                className="stroke-slate-300 dark:stroke-slate-600"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-              <circle cx="52" cy="52" r="7" className="fill-blue-600" />
-              <path d="M52 49V55M49 52H55" stroke="white" strokeWidth="2" strokeLinecap="round" />
-            </svg>
+        <section className="rounded-3xl glossy-card px-6 py-10 text-center space-y-4">
+          <div className="flex justify-center">
+            <KawaiiCatMascot
+              variant="coin"
+              alt="Maskot kucing gemas memegang koin"
+              className="w-24 h-24 rounded-3xl"
+            />
           </div>
           <div className="space-y-1">
             <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
@@ -464,14 +517,15 @@ export function TransactionsView({
             <button
               type="button"
               onClick={() => onOpenNewTx({ type: 'expense' })}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors"
+              className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs sm:text-sm font-bold shadow-md shadow-pink-500/20 inline-flex items-center gap-1.5 transition-all"
             >
-              + Tambah Manual
+              <PawPrintIcon className="w-4 h-4 text-white" />
+              <span>+ Tambah Manual</span>
             </button>
             <button
               type="button"
               onClick={onOpenAiScan}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 hover:bg-blue-100"
+              className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 hover:bg-sky-100"
             >
               <Camera className="w-4 h-4" />
               <span>Scan Struk AI</span>
@@ -483,9 +537,9 @@ export function TransactionsView({
           {groupedTransactions.map((group) => (
             <section
               key={group.date}
-              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden"
+              className="rounded-3xl glossy-card overflow-hidden"
             >
-              <div className="px-4 py-2.5 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="px-4 py-2.5 bg-gradient-to-r from-sky-50/90 to-pink-50/90 dark:from-slate-800/80 dark:to-slate-800/60 border-b border-pink-100/70 dark:border-slate-800 flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
                   {formatDateGroupLabel(group.date)}
                 </span>
@@ -494,7 +548,7 @@ export function TransactionsView({
                 </span>
               </div>
 
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-pink-100/60 dark:divide-slate-800">
                 {group.items.map((tx) => {
                   const cat = categories.find((c) => c.id === tx.categoryId);
                   const wal = workspace.wallets.find((w) => w.id === tx.walletId);
@@ -507,15 +561,15 @@ export function TransactionsView({
                       key={tx.id}
                       type="button"
                       onClick={() => onEditTx(tx)}
-                      className="w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors space-y-2"
+                      className="w-full px-4 py-3 text-left hover:bg-sky-50/40 dark:hover:bg-slate-800/50 transition-colors space-y-2"
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           <span
-                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                            className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
                               tx.type === 'transfer'
-                                ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400'
-                                : `${cat?.bgClass || 'bg-slate-100 dark:bg-slate-800'} ${cat?.colorClass || 'text-slate-600'}`
+                                ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400'
+                                : `${cat?.bgClass || 'bg-pink-50 dark:bg-slate-800'} ${cat?.colorClass || 'text-pink-600'}`
                             }`}
                           >
                             <CategoryIcon
@@ -545,8 +599,8 @@ export function TransactionsView({
                             tx.type === 'income'
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : tx.type === 'transfer'
-                                ? 'text-blue-600 dark:text-blue-400'
-                                : 'text-rose-600 dark:text-rose-400'
+                                ? 'text-sky-600 dark:text-sky-400'
+                                : 'text-pink-600 dark:text-pink-400'
                           }`}
                         >
                           {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
@@ -555,7 +609,7 @@ export function TransactionsView({
                       </div>
 
                       {tx.items && tx.items.length > 0 && (
-                        <div className="ml-13 pl-3 border-l border-slate-200 dark:border-slate-700 space-y-0.5">
+                        <div className="ml-13 pl-3 border-l border-pink-200 dark:border-slate-700 space-y-0.5">
                           {tx.items.slice(0, 5).map((item, i) => (
                             <div
                               key={i}
@@ -568,7 +622,7 @@ export function TransactionsView({
                             </div>
                           ))}
                           {tx.items.length > 5 && (
-                            <p className="text-[11px] text-blue-600 dark:text-blue-400 font-medium">
+                            <p className="text-[11px] text-pink-600 dark:text-pink-400 font-medium">
                               +{tx.items.length - 5} barang lainnya
                             </p>
                           )}

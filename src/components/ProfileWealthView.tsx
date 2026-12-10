@@ -22,12 +22,10 @@ import {
   Trash2,
   TrendingUp,
   Unlock,
-  Wallet,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar } from 'react-chartjs-2';
-import catMascotImg from '../assets/images/cat_roadmap_mascot_1796112632626.jpg';
 import { WALLET_PRESETS } from '../data/defaults';
 import {
   CreditCardAccount,
@@ -42,6 +40,7 @@ import {
   WorkspaceData,
 } from '../types/tracker';
 import { formatRupiah, formatShortDate, getTodayYMD } from '../utils/format';
+import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 import { TxModalInitial } from './TransactionModal';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
@@ -92,15 +91,15 @@ const CHAPTERS: {
     id: 'bulan-ini',
     label: 'Bulan Ini',
     icon: Calendar,
-    headerBg: 'bg-gradient-to-br from-slate-50 via-blue-50 to-sky-50 dark:from-slate-900 dark:via-slate-900 dark:to-blue-950/50 border-blue-100 dark:border-slate-800',
-    activeTabBg: 'bg-blue-600 text-white',
+    headerBg: 'bg-gradient-to-br from-sky-50 via-white to-pink-50 dark:from-slate-900 dark:via-slate-900 dark:to-pink-950/40 border-pink-200/80 dark:border-slate-800',
+    activeTabBg: 'bg-gradient-to-r from-sky-500 to-pink-500 text-white',
   },
   {
     id: 'rekening',
     label: 'Rekening',
     icon: Landmark,
-    headerBg: 'bg-gradient-to-br from-sky-100 via-blue-50 to-cyan-50 dark:from-sky-950/70 dark:via-slate-900 dark:to-blue-950/50 border-sky-200 dark:border-sky-900/60',
-    activeTabBg: 'bg-sky-600 text-white',
+    headerBg: 'bg-gradient-to-br from-sky-100/90 via-white to-pink-100/90 dark:from-sky-950/70 dark:via-slate-900 dark:to-pink-950/40 border-pink-200/80 dark:border-sky-900/60',
+    activeTabBg: 'bg-gradient-to-r from-sky-500 to-pink-500 text-white',
   },
   {
     id: 'investasi',
@@ -170,8 +169,6 @@ export function ProfileWealthView({
   onToggleRoadmapStep,
   onSetPaydayDay,
 }: ProfileWealthViewProps) {
-  const [catError, setCatError] = useState(false);
-
   // Wallet modals & history
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [editingWallet, setEditingWallet] = useState<WalletAccount | null>(null);
@@ -456,19 +453,11 @@ export function ProfileWealthView({
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {isCurrent ? (
-                        <div className="w-11 h-11 rounded-full overflow-hidden border-2 border-blue-500 bg-sky-100 shrink-0 flex items-center justify-center">
-                          {!catError ? (
-                            <img
-                              src={catMascotImg}
-                              alt="Maskot kucing penanda langkah"
-                              referrerPolicy="no-referrer"
-                              onError={() => setCatError(true)}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <span className="text-sm font-bold text-blue-700">{step.num}</span>
-                          )}
-                        </div>
+                        <KawaiiCatMascot
+                          variant="coach"
+                          alt="Maskot kucing penanda langkah"
+                          className="w-11 h-11 rounded-full shrink-0"
+                        />
                       ) : (
                         <button
                           type="button"
@@ -564,9 +553,9 @@ export function ProfileWealthView({
               <button
                 type="button"
                 onClick={openAddWalletModal}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs"
+                className="min-h-[42px] px-4 py-2 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-pink-500/20"
               >
-                <Plus className="w-4 h-4" />
+                <PawPrintIcon className="w-3.5 h-3.5 text-white" />
                 <span>Tambah rekening</span>
               </button>
             </div>
@@ -632,26 +621,38 @@ export function ProfileWealthView({
           </div>
 
           {workspace.wallets.length === 0 ? (
-            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-8 text-center space-y-3">
-              <Wallet className="w-10 h-10 text-blue-500 mx-auto" />
+            <div className="rounded-3xl glossy-card p-8 text-center space-y-3">
+              <div className="flex justify-center">
+                <KawaiiCatMascot
+                  variant="coin"
+                  alt="Maskot kucing gemas memegang koin"
+                  className="w-24 h-24 rounded-3xl"
+                />
+              </div>
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
                 Belum ada rekening atau dompet
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                Tambahkan rekening Bank (Mandiri, BCA), Bank Digital (SeaBank), E-Wallet, atau uang tunai untuk mulai mencatat saldo.
+                Tambahkan rekening Bank (Mandiri, blu by BCA), Bank Digital (SeaBank), E-Wallet, atau uang tunai tanpa batas.
               </p>
               <button
                 type="button"
                 onClick={openAddWalletModal}
-                className="min-h-[44px] px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
+                className="min-h-[44px] px-5 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center gap-2 shadow-md shadow-pink-500/20"
               >
-                + Tambah Rekening Pertama
+                <PawPrintIcon className="w-4 h-4 text-white" />
+                <span>+ Tambah Rekening Pertama</span>
               </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {WALLET_GROUP_META.map(({ group, title, icon: GroupIcon }) => {
-                const items = workspace.wallets.filter((w) => w.group === group);
+                const items = workspace.wallets.filter((w) =>
+                  group === 'bank'
+                    ? w.group === 'bank' ||
+                      !['bank', 'digital_bank', 'ewallet', 'cash'].includes(w.group)
+                    : w.group === group,
+                );
                 if (items.length === 0) return null;
                 const groupSum = items.reduce((s, w) => s + w.balance, 0);
 
@@ -1265,9 +1266,10 @@ export function ProfileWealthView({
               </div>
               <button
                 type="submit"
-                className="w-full min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold"
+                className="w-full min-h-[44px] rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-md shadow-pink-500/20"
               >
-                {editingWallet ? 'Simpan Perubahan' : 'Simpan Rekening'}
+                <PawPrintIcon className="w-4 h-4 text-white" />
+                <span>{editingWallet ? 'Simpan Perubahan' : 'Simpan Rekening'}</span>
               </button>
             </form>
           </div>

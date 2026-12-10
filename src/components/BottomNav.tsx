@@ -12,8 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import catMascotImg from '../assets/images/cat_roadmap_mascot_1796112632626.jpg';
 import { MainTab } from '../types/tracker';
+import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 
 interface BottomNavProps {
   activeTab: MainTab;
@@ -98,13 +98,12 @@ export function BottomNav({
         }}
         aria-label="Tanya AI Keuangan"
         title="Tanya AI Keuangan"
-        className="fixed bottom-20 left-4 sm:left-8 z-40 h-14 px-2 sm:px-3.5 rounded-full bg-white dark:bg-slate-900 border-2 border-blue-500/80 dark:border-blue-400/70 hover:border-blue-600 shadow-lg shadow-blue-600/15 active:scale-95 flex items-center gap-2 transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:focus-visible:ring-blue-800"
+        className="fixed bottom-20 left-4 sm:left-8 z-40 h-14 px-2 sm:px-3.5 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-2 border-pink-300 dark:border-pink-700 hover:border-sky-400 shadow-lg shadow-pink-200/40 dark:shadow-none active:scale-95 flex items-center gap-2 transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-pink-200 dark:focus-visible:ring-pink-900"
       >
-        <img
-          src={catMascotImg}
-          alt="Maskot Tanya AI Keuangan"
-          referrerPolicy="no-referrer"
-          className="w-9 h-9 rounded-full object-cover shrink-0 border border-blue-100 dark:border-slate-700"
+        <KawaiiCatMascot
+          variant="coach"
+          alt="Maskot kucing kawaii Tanya AI Keuangan"
+          className="w-9 h-9 rounded-full shrink-0"
         />
         <span className="hidden sm:inline text-xs font-bold text-slate-900 dark:text-white pr-1 whitespace-nowrap">
           Tanya AI Keuangan
@@ -116,19 +115,22 @@ export function BottomNav({
         type="button"
         onClick={() => setFabMenuOpen((v) => !v)}
         aria-label="Tambah transaksi, scan struk, atau input suara"
-        className="fixed bottom-20 right-4 sm:right-8 z-40 w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-lg shadow-blue-600/30 flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:focus-visible:ring-blue-800"
+        className="fixed bottom-20 right-4 sm:right-8 z-40 w-14 h-14 rounded-full bg-gradient-to-br from-sky-500 via-blue-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 active:scale-95 text-white shadow-lg shadow-pink-400/30 flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200 dark:focus-visible:ring-sky-900"
       >
         {fabMenuOpen ? (
           <X className="w-6 h-6 stroke-[2.5]" />
         ) : (
-          <Plus className="w-7 h-7 stroke-[2.5]" />
+          <div className="relative flex items-center justify-center">
+            <Plus className="w-7 h-7 stroke-[2.5]" />
+            <PawPrintIcon className="w-3 h-3 text-pink-100 absolute -top-2 -right-2.5" />
+          </div>
         )}
       </button>
 
       {/* Fixed Bottom Navigation Bar (6 Tabs) */}
       <nav
         aria-label="Navigasi utama"
-        className="fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800"
+        className="fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-sky-100/90 dark:border-pink-950/50"
       >
         <div className="mx-auto max-w-4xl h-full grid grid-cols-6 items-center px-1">
           {NAV_ITEMS.map((item) => {
@@ -144,8 +146,8 @@ export function BottomNav({
                 }}
                 className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${
                   active
-                    ? 'text-blue-600 dark:text-blue-400'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? 'text-pink-600 dark:text-pink-400 bg-gradient-to-b from-sky-50/90 to-pink-50/90 dark:from-sky-950/30 dark:to-pink-950/30'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-300'
                 }`}
               >
                 <Icon className={`w-5 h-5 ${active ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
