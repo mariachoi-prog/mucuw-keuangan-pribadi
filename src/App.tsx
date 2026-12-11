@@ -76,6 +76,18 @@ export default function App() {
     );
   }
 
+  if (store.syncLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-[#F0F9FF] via-[#F8FBFF] to-[#FDF2F8] dark:from-[#090D18] dark:via-[#0F172A] dark:to-[#1E1124] flex flex-col items-center justify-center gap-3 px-4 text-center text-slate-700 dark:text-slate-200">
+        <Loader2 className="w-8 h-8 animate-spin text-pink-500" />
+        <p className="text-sm font-bold">Memuat data akun dari Cloud Firestore...</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Menyinkronkan saldo dompet, transaksi, & preferensi untuk {store.activeGmail.email}
+        </p>
+      </div>
+    );
+  }
+
   const openNewTx = (initial?: TxModalInitial) => {
     setEditingTx(null);
     setTxInitial(initial || null);
@@ -130,18 +142,27 @@ export default function App() {
 
       <main className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-24">
         {store.syncError && (
-          <div className="mb-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 flex items-center justify-between gap-3 text-xs text-rose-800 dark:text-rose-200">
+          <div className="mb-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-800 dark:text-rose-200">
             <div className="flex items-center gap-2 min-w-0">
               <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
               <span className="font-semibold">{store.syncError}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setFirebaseConfigOpen(true)}
-              className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold shrink-0"
-            >
-              Periksa Config
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void store.forceSyncToCloud()}
+                className="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold"
+              >
+                Sync Ulang
+              </button>
+              <button
+                type="button"
+                onClick={() => setFirebaseConfigOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold"
+              >
+                Periksa Config
+              </button>
+            </div>
           </div>
         )}
 
@@ -158,6 +179,9 @@ export default function App() {
             totalInvestmentValue={store.derived.totalInvestmentValue}
             netWorth={store.derived.netWorth}
             onboarding={store.derived.onboarding}
+            syncStatus={store.syncStatus}
+            syncError={store.syncError}
+            onForceSync={() => void store.forceSyncToCloud()}
             onSetSimpleMode={store.setSimpleMode}
             onDismissOnboarding={() => store.dismissOnboarding(true)}
             onToggleSeedTomorrow={() => store.toggleOnboardingStep('seed_tomorrow')}
@@ -361,6 +385,10 @@ export default function App() {
         onReopenOnboarding={() => store.dismissOnboarding(false)}
         onOpenFirebaseConfig={() => setFirebaseConfigOpen(true)}
         onLogoutGmail={() => void store.logoutGmail()}
+        syncStatus={store.syncStatus}
+        lastSyncedAt={store.lastSyncedAt}
+        syncError={store.syncError}
+        onForceSyncToCloud={store.forceSyncToCloud}
       />
 
       <FirebaseConfigModal

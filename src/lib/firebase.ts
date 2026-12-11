@@ -15,9 +15,13 @@ import {
   collection,
   doc,
   Firestore,
+  getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   getFirestore,
   onSnapshot,
+  QuerySnapshot,
   setDoc,
   Unsubscribe,
   writeBatch,
@@ -428,73 +432,460 @@ export function buildCleanSlateSections(displayName: string): Required<UserFires
   };
 }
 
-export async function ensureCleanSlateUserDocs(user: User): Promise<void> {
+export function mapFirestoreError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  const msg = err instanceof Error ? err.message : '';
+
+  switch (code) {
+    case 'permission-denied':
+      return 'Akses Cloud Firestore ditolak (permission-denied). Pastikan Firestore Rules mengizinkan baca/tulis pada users/{uid}.';
+    case 'unauthenticated':
+      return 'Sesi login tidak terautentikasi (unauthenticated). Silakan keluar lalu masuk ulang.';
+    case 'unavailable':
+      return 'Server Cloud Firestore tidak terjangkau (offline/unavailable). Periksa koneksi internet Anda.';
+    case 'failed-precondition':
+      return 'Database Cloud Firestore belum siap atau gagal prasyarat (failed-precondition).';
+    case 'resource-exhausted':
+      return 'Kuota baca/tulis Cloud Firestore sementara penuh (resource-exhausted).';
+    case 'invalid-argument':
+      return 'Format data tidak valid untuk disimpan ke Cloud Firestore (invalid-argument).';
+    default:
+      return msg ? `${msg}${code ? ` (${code})` : ''}` : 'Gagal menyinkronkan data ke Cloud Firestore.';
+  }
+}
+
+export interface FirestoreRawSources {
+  userDoc?: Record<string, unknown> | null;
+  sectionsDocs: Record<string, Record<string, unknown>>;
+  walletsDocs: Record<string, Record<string, unknown>>;
+  transactionsDocs: Record<string, Record<string, unknown>>;
+  categoriesDocs: Record<string, Record<string, unknown>>;
+  settingsDocs: Record<string, Record<string, unknown>>;
+}
+
+function snapToMap(snap: QuerySnapshot): Record<string, Record<string, unknown>> {
+  const out: Record<string, Record<string, unknown>> = {};
+  snap.forEach((d) => {
+    out[d.id] = d.data() as Record<string, unknown>;
+  });
+  return out;
+}
+
+function getUpdatedAtMs(obj: unknown): number {
+  if (!obj || typeof obj !== 'object') return 0;
+  const raw = (obj as { updatedAt?: unknown }).updatedAt;
+  if (typeof raw !== 'string') return 0;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function pickNewestSection<T extends object>(...candidates: (unknown | undefined)[]): T | undefined {
+  let best: T | undefined;
+  let bestTs = -1;
+
+  candidates.forEach((cand) => {
+    if (!cand || typeof cand !== 'object') return;
+    const ts = getUpdatedAtMs(cand);
+    if (!best || ts > bestTs) {
+      best = cand as T;
+      bestTs = ts;
+    }
+  });
+
+  return best;
+}
+
+function buildWalletsFromCollection(
+  walletsDocs: Record<string, Record<string, unknown>>,
+): WalletsSectionDoc | undefined {
+  if (walletsDocs.data && typeof walletsDocs.data === 'object') {
+    return walletsDocs.data as unknown as WalletsSectionDoc;
+  }
+  const individualEntries = Object.entries(walletsDocs).filter(([id]) => id !== 'data');
+  if (individualEntries.length === 0) return undefined;
+  const wallets = individualEntries.map(([id, data]) => ({
+    ...(data as unknown as WalletAccount),
+    id: (data.id as string) || id,
+  }));
+  return {
+    byWorkspace: { ws_personal: wallets },
+    historyByWorkspace: { ws_personal: [] },
+    lockByWorkspace: { ws_personal: false },
+    updatedAt: new Date(0).toISOString(),
+  };
+}
+
+function buildTransactionsFromCollection(
+  txDocs: Record<string, Record<string, unknown>>,
+): TransactionsSectionDoc | undefined {
+  if (txDocs.data && typeof txDocs.data === 'object') {
+    return txDocs.data as unknown as TransactionsSectionDoc;
+  }
+  const individualEntries = Object.entries(txDocs).filter(([id]) => id !== 'data');
+  if (individualEntries.length === 0) return undefined;
+  const txs = individualEntries.map(([id, data]) => ({
+    ...(data as unknown as TransactionItem),
+    id: (data.id as string) || id,
+  }));
+  return {
+    byWorkspace: { ws_personal: txs },
+    updatedAt: new Date(0).toISOString(),
+  };
+}
+
+export function extractSectionsFromSources(sources: FirestoreRawSources): UserFirestoreSections {
+  const userDoc = sources.userDoc || {};
+  const sec = sources.sectionsDocs;
+  const setDocs = sources.settingsDocs;
+
+  const userProfileFromRoot =
+    (userDoc.settings as ProfileSettingsDoc | undefined) ||
+    (userDoc.profileSettings as ProfileSettingsDoc | undefined);
+
+  const profileSettings = pickNewestSection<ProfileSettingsDoc>(
+    sec.profileSettings,
+    setDocs.profileSettings,
+    setDocs.default,
+    userProfileFromRoot,
+  );
+
+  const wallets = pickNewestSection<WalletsSectionDoc>(
+    sec.wallets,
+    buildWalletsFromCollection(sources.walletsDocs),
+    userDoc.wallets as WalletsSectionDoc | undefined,
+  );
+
+  const transactions = pickNewestSection<TransactionsSectionDoc>(
+    sec.transactions,
+    buildTransactionsFromCollection(sources.transactionsDocs),
+    userDoc.transactions as TransactionsSectionDoc | undefined,
+  );
+
+  const categories = pickNewestSection<CategoriesSectionDoc>(
+    sec.categories,
+    sources.categoriesDocs.data,
+    userDoc.categories as CategoriesSectionDoc | undefined,
+  );
+
+  const widgetSettings = pickNewestSection<WidgetSettingsDoc>(
+    sec.widgetSettings,
+    setDocs.widgetSettings,
+    userDoc.widgetSettings as WidgetSettingsDoc | undefined,
+  );
+
+  const workspaces = pickNewestSection<WorkspacesMetaDoc>(
+    sec.workspaces,
+    setDocs.workspaces,
+    userDoc.workspaces as WorkspacesMetaDoc | undefined,
+  );
+
+  return {
+    ...(profileSettings ? { profileSettings } : {}),
+    ...(wallets ? { wallets } : {}),
+    ...(transactions ? { transactions } : {}),
+    ...(categories ? { categories } : {}),
+    ...(widgetSettings ? { widgetSettings } : {}),
+    ...(workspaces ? { workspaces } : {}),
+  };
+}
+
+async function safeGetDocServerFirst(docRef: ReturnType<typeof doc>) {
+  try {
+    return await getDocFromServer(docRef);
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    if (code === 'unavailable' || code === 'failed-precondition') {
+      return await getDoc(docRef);
+    }
+    throw err;
+  }
+}
+
+async function safeGetDocsServerFirst(colRef: ReturnType<typeof collection>) {
+  try {
+    return await getDocsFromServer(colRef);
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    if (code === 'unavailable' || code === 'failed-precondition') {
+      return await getDocs(colRef);
+    }
+    throw err;
+  }
+}
+
+export async function ensureCleanSlateUserDocs(user: User): Promise<{
+  isNewUser: boolean;
+  initialSections: UserFirestoreSections;
+  initialSources: FirestoreRawSources;
+}> {
   const { db } = getFirebaseServices();
-  if (!db) return;
+  if (!db) {
+    throw new Error('Layanan Cloud Firestore belum terinisialisasi.');
+  }
 
   const displayName =
     user.displayName?.trim() ||
     (user.email ? user.email.split('@')[0] : 'Teman Hemat');
 
   const userDocRef = doc(db, 'users', user.uid);
+  const sectionsCol = collection(db, 'users', user.uid, 'sections');
+  const walletsCol = collection(db, 'users', user.uid, 'wallets');
+  const txCol = collection(db, 'users', user.uid, 'transactions');
+  const catCol = collection(db, 'users', user.uid, 'categories');
+  const settingsCol = collection(db, 'users', user.uid, 'settings');
+
+  // Step 1: ALWAYS check server first if users/{uid} or any subcollection already exists!
+  const [userDocSnap, sectionsSnap, walletsSnap, txSnap, catSnap, settingsSnap] = await Promise.all([
+    safeGetDocServerFirst(userDocRef),
+    safeGetDocsServerFirst(sectionsCol),
+    safeGetDocsServerFirst(walletsCol),
+    safeGetDocsServerFirst(txCol),
+    safeGetDocsServerFirst(catCol),
+    safeGetDocsServerFirst(settingsCol),
+  ]);
+
+  const hasExistingSubcollections =
+    !sectionsSnap.empty ||
+    !walletsSnap.empty ||
+    !txSnap.empty ||
+    !catSnap.empty ||
+    !settingsSnap.empty;
+
+  const existingUserDoc = userDocSnap.exists();
+
+  // Step 2: Only initialize empty clean-slate state if truly a brand-new user (!docSnap.exists() && no subcollections)
+  if (!existingUserDoc && !hasExistingSubcollections) {
+    const now = new Date().toISOString();
+    const clean = buildCleanSlateSections(displayName);
+    const batch = writeBatch(db);
+
+    const rootPayload = stripUndefined({
+      uid: user.uid,
+      email: user.email || '',
+      displayName,
+      photoURL: user.photoURL || '',
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: now,
+      settings: clean.profileSettings,
+      simpleMode: clean.profileSettings.simpleMode,
+      darkMode: clean.profileSettings.darkMode,
+      businessMode: clean.profileSettings.businessMode,
+      userName: clean.profileSettings.userName,
+      wallets: clean.wallets,
+      categories: clean.categories,
+      widgetSettings: clean.widgetSettings,
+      workspaces: clean.workspaces,
+      transactionCount: 0,
+    });
+
+    batch.set(userDocRef, rootPayload, { merge: true });
+
+    Object.entries(clean).forEach(([key, payload]) => {
+      batch.set(
+        doc(db, 'users', user.uid, 'sections', key),
+        stripUndefined(payload) as unknown as Record<string, unknown>,
+      );
+    });
+
+    batch.set(
+      doc(db, 'users', user.uid, 'wallets', 'data'),
+      stripUndefined(clean.wallets) as unknown as Record<string, unknown>,
+    );
+    batch.set(
+      doc(db, 'users', user.uid, 'transactions', 'data'),
+      stripUndefined(clean.transactions) as unknown as Record<string, unknown>,
+    );
+    batch.set(
+      doc(db, 'users', user.uid, 'categories', 'data'),
+      stripUndefined(clean.categories) as unknown as Record<string, unknown>,
+    );
+    batch.set(
+      doc(db, 'users', user.uid, 'settings', 'profileSettings'),
+      stripUndefined(clean.profileSettings) as unknown as Record<string, unknown>,
+    );
+    batch.set(
+      doc(db, 'users', user.uid, 'settings', 'widgetSettings'),
+      stripUndefined(clean.widgetSettings) as unknown as Record<string, unknown>,
+    );
+    batch.set(
+      doc(db, 'users', user.uid, 'settings', 'workspaces'),
+      stripUndefined(clean.workspaces) as unknown as Record<string, unknown>,
+    );
+
+    await batch.commit();
+
+    const initialSources: FirestoreRawSources = {
+      userDoc: rootPayload as unknown as Record<string, unknown>,
+      sectionsDocs: clean as unknown as Record<string, Record<string, unknown>>,
+      walletsDocs: { data: clean.wallets as unknown as Record<string, unknown> },
+      transactionsDocs: { data: clean.transactions as unknown as Record<string, unknown> },
+      categoriesDocs: { data: clean.categories as unknown as Record<string, unknown> },
+      settingsDocs: {
+        profileSettings: clean.profileSettings as unknown as Record<string, unknown>,
+        widgetSettings: clean.widgetSettings as unknown as Record<string, unknown>,
+        workspaces: clean.workspaces as unknown as Record<string, unknown>,
+      },
+    };
+
+    return {
+      isNewUser: true,
+      initialSections: clean,
+      initialSources,
+    };
+  }
+
+  // Step 3: Returning user -> NEVER overwrite existing wallets/transactions/settings with Rp 0!
+  // Only record lightweight login timestamp & auth email/photo metadata.
   await setDoc(
     userDocRef,
     stripUndefined({
       uid: user.uid,
       email: user.email || '',
-      displayName,
       photoURL: user.photoURL || '',
-      updatedAt: new Date().toISOString(),
+      lastLoginAt: new Date().toISOString(),
     }),
     { merge: true },
   );
 
-  const sectionsCol = collection(db, 'users', user.uid, 'sections');
-  const snap = await getDocs(sectionsCol);
-  if (!snap.empty) return;
+  const initialSources: FirestoreRawSources = {
+    userDoc: userDocSnap.exists() ? (userDocSnap.data() as Record<string, unknown>) : null,
+    sectionsDocs: snapToMap(sectionsSnap),
+    walletsDocs: snapToMap(walletsSnap),
+    transactionsDocs: snapToMap(txSnap),
+    categoriesDocs: snapToMap(catSnap),
+    settingsDocs: snapToMap(settingsSnap),
+  };
 
-  const clean = buildCleanSlateSections(displayName);
-  const batch = writeBatch(db);
-  Object.entries(clean).forEach(([key, payload]) => {
-    batch.set(
-      doc(db, 'users', user.uid, 'sections', key),
-      stripUndefined(payload) as unknown as Record<string, unknown>,
-      { merge: true },
-    );
-  });
-  await batch.commit();
+  return {
+    isNewUser: false,
+    initialSections: extractSectionsFromSources(initialSources),
+    initialSources,
+  };
+}
+
+export interface SnapshotSyncMeta {
+  fromCache: boolean;
+  hasPendingWrites: boolean;
 }
 
 export function subscribeUserSections(
   uid: string,
-  onData: (sections: UserFirestoreSections) => void,
+  onData: (sections: UserFirestoreSections, meta: SnapshotSyncMeta) => void,
   onError: (message: string) => void,
+  initialSources?: FirestoreRawSources,
 ): Unsubscribe {
   const { db } = getFirebaseServices();
   if (!db) return () => {};
 
-  const sectionsCol = collection(db, 'users', uid, 'sections');
-  return onSnapshot(
-    sectionsCol,
-    (snapshot) => {
-      const next: UserFirestoreSections = {};
-      snapshot.forEach((docSnap) => {
-        const key = docSnap.id as FirestoreSectionName;
-        (next as Record<string, unknown>)[key] = docSnap.data();
-      });
-      onData(next);
-    },
-    (err) => {
-      console.error('Firestore onSnapshot error:', err);
-      if (err.code === 'permission-denied') {
-        onError(
-          'Akses Cloud Firestore ditolak (permission-denied). Periksa Firestore Security Rules untuk path users/{uid}/...',
-        );
-      } else {
-        onError(err.message || 'Gagal menyinkronkan data Cloud Firestore.');
+  const sources: FirestoreRawSources = initialSources
+    ? {
+        userDoc: initialSources.userDoc,
+        sectionsDocs: { ...initialSources.sectionsDocs },
+        walletsDocs: { ...initialSources.walletsDocs },
+        transactionsDocs: { ...initialSources.transactionsDocs },
+        categoriesDocs: { ...initialSources.categoriesDocs },
+        settingsDocs: { ...initialSources.settingsDocs },
+      }
+    : {
+        userDoc: null,
+        sectionsDocs: {},
+        walletsDocs: {},
+        transactionsDocs: {},
+        categoriesDocs: {},
+        settingsDocs: {},
+      };
+
+  const emitMerged = (fromCache: boolean, hasPendingWrites: boolean) => {
+    onData(extractSectionsFromSources(sources), { fromCache, hasPendingWrites });
+  };
+
+  const handleErr = (err: unknown) => {
+    console.error('Firestore onSnapshot error:', err);
+    onError(mapFirestoreError(err));
+  };
+
+  const unsubUserDoc = onSnapshot(
+    doc(db, 'users', uid),
+    (docSnap) => {
+      if (docSnap.exists()) {
+        sources.userDoc = docSnap.data() as Record<string, unknown>;
+        emitMerged(docSnap.metadata.fromCache, docSnap.metadata.hasPendingWrites);
       }
     },
+    handleErr,
   );
+
+  const unsubSections = onSnapshot(
+    collection(db, 'users', uid, 'sections'),
+    (snapshot) => {
+      sources.sectionsDocs = snapToMap(snapshot);
+      emitMerged(snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites);
+    },
+    handleErr,
+  );
+
+  const unsubWallets = onSnapshot(
+    collection(db, 'users', uid, 'wallets'),
+    (snapshot) => {
+      if (!snapshot.empty) {
+        sources.walletsDocs = snapToMap(snapshot);
+        emitMerged(snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites);
+      }
+    },
+    handleErr,
+  );
+
+  const unsubTransactions = onSnapshot(
+    collection(db, 'users', uid, 'transactions'),
+    (snapshot) => {
+      if (!snapshot.empty) {
+        sources.transactionsDocs = snapToMap(snapshot);
+        emitMerged(snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites);
+      }
+    },
+    handleErr,
+  );
+
+  const unsubCategories = onSnapshot(
+    collection(db, 'users', uid, 'categories'),
+    (snapshot) => {
+      if (!snapshot.empty) {
+        sources.categoriesDocs = snapToMap(snapshot);
+        emitMerged(snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites);
+      }
+    },
+    handleErr,
+  );
+
+  const unsubSettings = onSnapshot(
+    collection(db, 'users', uid, 'settings'),
+    (snapshot) => {
+      if (!snapshot.empty) {
+        sources.settingsDocs = snapToMap(snapshot);
+        emitMerged(snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites);
+      }
+    },
+    handleErr,
+  );
+
+  return () => {
+    unsubUserDoc();
+    unsubSections();
+    unsubWallets();
+    unsubTransactions();
+    unsubCategories();
+    unsubSettings();
+  };
 }
 
 export async function saveUserSectionsBatch(
@@ -502,14 +893,69 @@ export async function saveUserSectionsBatch(
   sections: Partial<UserFirestoreSections>,
 ): Promise<void> {
   const { db } = getFirebaseServices();
-  if (!db) return;
+  if (!db) {
+    throw new Error('Layanan Cloud Firestore belum terhubung.');
+  }
 
   const entries = Object.entries(sections).filter(([, val]) => val !== undefined);
   if (entries.length === 0) return;
 
+  const now = new Date().toISOString();
   const batch = writeBatch(db);
+
   entries.forEach(([key, payload]) => {
-    batch.set(doc(db, 'users', uid, 'sections', key), stripUndefined(payload), { merge: true });
+    const cleanPayload = stripUndefined(payload) as unknown as Record<string, unknown>;
+    batch.set(doc(db, 'users', uid, 'sections', key), cleanPayload);
+
+    if (key === 'wallets') {
+      batch.set(doc(db, 'users', uid, 'wallets', 'data'), cleanPayload);
+    } else if (key === 'transactions') {
+      batch.set(doc(db, 'users', uid, 'transactions', 'data'), cleanPayload);
+    } else if (key === 'categories') {
+      batch.set(doc(db, 'users', uid, 'categories', 'data'), cleanPayload);
+    } else if (key === 'profileSettings' || key === 'widgetSettings' || key === 'workspaces') {
+      batch.set(doc(db, 'users', uid, 'settings', key), cleanPayload);
+    }
   });
+
+  const rootUpdates: Record<string, unknown> = {
+    uid,
+    updatedAt: now,
+  };
+
+  if (sections.profileSettings) {
+    rootUpdates.settings = stripUndefined(sections.profileSettings);
+    rootUpdates.simpleMode = sections.profileSettings.simpleMode;
+    rootUpdates.darkMode = sections.profileSettings.darkMode;
+    rootUpdates.businessMode = sections.profileSettings.businessMode;
+    rootUpdates.userName = sections.profileSettings.userName;
+  }
+  if (sections.wallets) {
+    rootUpdates.wallets = stripUndefined(sections.wallets);
+  }
+  if (sections.categories) {
+    rootUpdates.categories = stripUndefined(sections.categories);
+  }
+  if (sections.widgetSettings) {
+    rootUpdates.widgetSettings = stripUndefined(sections.widgetSettings);
+  }
+  if (sections.workspaces) {
+    rootUpdates.workspaces = stripUndefined(sections.workspaces);
+  }
+  if (sections.transactions) {
+    const totalTx = Object.values(sections.transactions.byWorkspace || {}).reduce(
+      (sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0),
+      0,
+    );
+    rootUpdates.transactionCount = totalTx;
+  }
+
+  batch.set(doc(db, 'users', uid), stripUndefined(rootUpdates), { merge: true });
   await batch.commit();
+}
+
+export async function verifyUserServerSync(uid: string): Promise<void> {
+  const { db } = getFirebaseServices();
+  if (!db) throw new Error('Layanan Cloud Firestore belum terhubung.');
+  await getDocFromServer(doc(db, 'users', uid));
 }

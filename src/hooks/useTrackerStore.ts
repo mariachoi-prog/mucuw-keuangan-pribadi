@@ -10,11 +10,13 @@ import {
   ensureCleanSlateUserDocs,
   FirestoreSectionName,
   getFirebaseServices,
+  mapFirestoreError,
   saveUserSectionsBatch,
   signOutFirebase,
   subscribeFirebaseAuth,
   subscribeUserSections,
   UserFirestoreSections,
+  verifyUserServerSync,
 } from '../firebase';
 import {
   AutoDepositRule,
@@ -327,10 +329,67 @@ export interface NotificationAlert {
   severity: 'info' | 'warning' | 'danger';
 }
 
+export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+
+function findLegacyLocalStorageRoot(email?: string): Partial<TrackerRootState> | null {
+  try {
+    const candidates: { score: number; data: Partial<TrackerRootState> }[] = [];
+    const normalizedEmail = (email || '').trim().toLowerCase();
+
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (!key) continue;
+      if (
+        key === 'kuang_firebase_config_v1' ||
+        key.startsWith('firebase:') ||
+        key.startsWith('firebaseLocalStorage')
+      ) {
+        continue;
+      }
+
+      const raw = window.localStorage.getItem(key);
+      if (!raw || raw.length < 10 || raw[0] !== '{') continue;
+
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const rootCandidate = (
+          parsed.root && typeof parsed.root === 'object' ? parsed.root : parsed
+        ) as Partial<TrackerRootState>;
+
+        if (!Array.isArray(rootCandidate.workspaces) || rootCandidate.workspaces.length === 0) {
+          continue;
+        }
+
+        const totalItems = rootCandidate.workspaces.reduce((sum, ws) => {
+          const wLen = Array.isArray(ws?.wallets) ? ws.wallets.length : 0;
+          const tLen = Array.isArray(ws?.transactions) ? ws.transactions.length : 0;
+          return sum + wLen + tLen;
+        }, 0);
+
+        if (totalItems === 0) continue;
+
+        const keyLower = key.toLowerCase();
+        const emailMatchBonus = normalizedEmail && keyLower.includes(normalizedEmail) ? 1000 : 0;
+        candidates.push({ score: emailMatchBonus + totalItems, data: rootCandidate });
+      } catch {
+        // Ignore non-JSON localStorage entries
+      }
+    }
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0].data;
+  } catch {
+    return null;
+  }
+}
+
 export function useTrackerStore() {
   const [firebaseRevision, setFirebaseRevision] = useState(0);
   const [authLoading, setAuthLoading] = useState(true);
   const [syncLoading, setSyncLoading] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [activeGmail, setActiveGmail] = useState<GmailAccountProfile | null>(null);
   const [root, setRoot] = useState<TrackerRootState>(() => createInitialRootState('Teman Hemat'));
@@ -340,6 +399,7 @@ export function useTrackerStore() {
   const activeGmailRef = useRef(activeGmail);
   activeGmailRef.current = activeGmail;
   const autoDepositsCheckedForUidRef = useRef<string | null>(null);
+  const pendingWritesRef = useRef(0);
 
   const firebaseState = useMemo(() => {
     void firebaseRevision;
@@ -360,6 +420,8 @@ export function useTrackerStore() {
       setAuthLoading(false);
       setActiveGmail(null);
       setSyncLoading(false);
+      setSyncStatus('idle');
+      setLastSyncedAt(null);
       setSyncError(null);
       setRoot(createInitialRootState('Teman Hemat'));
       return;
@@ -376,11 +438,14 @@ export function useTrackerStore() {
         unsubscribeFirestore();
         unsubscribeFirestore = null;
       }
+      pendingWritesRef.current = 0;
 
       if (!fbUser) {
         autoDepositsCheckedForUidRef.current = null;
         setActiveGmail(null);
         setSyncLoading(false);
+        setSyncStatus('idle');
+        setLastSyncedAt(null);
         setSyncError(null);
         setRoot(createInitialRootState('Teman Hemat'));
         setAuthLoading(false);
@@ -405,18 +470,34 @@ export function useTrackerStore() {
       setActiveGmail(profile);
       setAuthLoading(false);
       setSyncLoading(true);
+      setSyncStatus('syncing');
       setSyncError(null);
 
       void ensureCleanSlateUserDocs(fbUser)
-        .then(() => {
+        .then(({ initialSections, initialSources }) => {
           if (disposed || currentSeq !== authSeq) return;
+
+          const initialHydrated = hydrateRootFromSections(initialSections, profile.name);
+          rootRef.current = initialHydrated;
+          setRoot(initialHydrated);
+          setSyncLoading(false);
+          setSyncStatus('synced');
+          setLastSyncedAt(new Date().toISOString());
+          setSyncError(null);
+
           unsubscribeFirestore = subscribeUserSections(
             fbUser.uid,
-            (sections) => {
+            (sections, meta) => {
               if (disposed || currentSeq !== authSeq) return;
+              if (pendingWritesRef.current > 0 || meta.hasPendingWrites) {
+                return;
+              }
               const hydrated = hydrateRootFromSections(sections, profile.name);
+              rootRef.current = hydrated;
               setRoot(hydrated);
               setSyncLoading(false);
+              setSyncStatus('synced');
+              setLastSyncedAt(new Date().toISOString());
               setSyncError(null);
 
               // Run due Auto-Deposit rules once per session login
@@ -430,6 +511,7 @@ export function useTrackerStore() {
                 });
                 if (anyChanged) {
                   const nextRoot = { ...hydrated, workspaces: updatedWorkspaces };
+                  rootRef.current = nextRoot;
                   setRoot(nextRoot);
                   const batchPayload = serializeSections(nextRoot, [
                     'wallets',
@@ -438,6 +520,8 @@ export function useTrackerStore() {
                   ]);
                   void saveUserSectionsBatch(fbUser.uid, batchPayload).catch((e) => {
                     console.error('Auto-deposit sync error:', e);
+                    setSyncStatus('error');
+                    setSyncError(mapFirestoreError(e));
                   });
                 }
               }
@@ -445,19 +529,18 @@ export function useTrackerStore() {
             (errMsg) => {
               if (disposed || currentSeq !== authSeq) return;
               setSyncLoading(false);
+              setSyncStatus('error');
               setSyncError(errMsg);
             },
+            initialSources,
           );
         })
         .catch((err: unknown) => {
           if (disposed || currentSeq !== authSeq) return;
           console.error('Firestore init error:', err);
           setSyncLoading(false);
-          setSyncError(
-            err instanceof Error
-              ? err.message
-              : 'Gagal menyiapkan dokumen Cloud Firestore.',
-          );
+          setSyncStatus('error');
+          setSyncError(mapFirestoreError(err));
         });
     });
 
@@ -480,18 +563,119 @@ export function useTrackerStore() {
       const uid = activeGmailRef.current?.uid;
       if (uid) {
         const batchPayload = serializeSections(nextRoot, dirtySections);
-        void saveUserSectionsBatch(uid, batchPayload).catch((err) => {
-          console.error('Firestore save error:', err);
-          setSyncError(
-            err instanceof Error
-              ? err.message
-              : 'Gagal menyimpan perubahan ke Cloud Firestore.',
-          );
-        });
+        pendingWritesRef.current += 1;
+        setSyncStatus('syncing');
+        void saveUserSectionsBatch(uid, batchPayload)
+          .then(() => {
+            pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
+            if (pendingWritesRef.current === 0) {
+              setSyncStatus('synced');
+              setLastSyncedAt(new Date().toISOString());
+              setSyncError(null);
+            }
+          })
+          .catch((err) => {
+            pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
+            console.error('Firestore save error:', err);
+            setSyncStatus('error');
+            setSyncError(mapFirestoreError(err));
+          });
       }
     },
     [],
   );
+
+  const forceSyncToCloud = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    const uid = activeGmailRef.current?.uid;
+    const email = activeGmailRef.current?.email;
+    if (!uid) {
+      return {
+        ok: false,
+        message: 'Anda belum login. Silakan masuk dengan akun Google atau Email terlebih dahulu.',
+      };
+    }
+
+    setSyncStatus('syncing');
+    setSyncError(null);
+
+    try {
+      let targetRoot = rootRef.current;
+      let recoveredLegacyCount = 0;
+
+      const currentHasAnyData = targetRoot.workspaces.some(
+        (ws) => ws.wallets.length > 0 || ws.transactions.length > 0,
+      );
+
+      if (!currentHasAnyData) {
+        const legacy = findLegacyLocalStorageRoot(email);
+        if (legacy && Array.isArray(legacy.workspaces) && legacy.workspaces.length > 0) {
+          const normalizedWorkspaces = legacy.workspaces.map((w, idx) =>
+            normalizeWorkspace(w, w?.id || `ws_${idx + 1}`, w?.name || `Ruang ${idx + 1}`),
+          );
+          recoveredLegacyCount = normalizedWorkspaces.reduce(
+            (sum, ws) => sum + ws.wallets.length + ws.transactions.length,
+            0,
+          );
+          targetRoot = {
+            userName: (legacy.userName || targetRoot.userName || 'Teman Hemat').slice(0, 60),
+            darkMode:
+              typeof legacy.darkMode === 'boolean' ? legacy.darkMode : targetRoot.darkMode,
+            simpleMode:
+              typeof legacy.simpleMode === 'boolean' ? legacy.simpleMode : targetRoot.simpleMode,
+            language: legacy.language === 'en' ? 'en' : targetRoot.language,
+            businessMode:
+              typeof legacy.businessMode === 'boolean'
+                ? legacy.businessMode
+                : targetRoot.businessMode,
+            activeWorkspaceId: normalizedWorkspaces.some((w) => w.id === legacy.activeWorkspaceId)
+              ? (legacy.activeWorkspaceId as string)
+              : normalizedWorkspaces[0].id,
+            customCategories: Array.isArray(legacy.customCategories)
+              ? legacy.customCategories
+              : targetRoot.customCategories,
+            widgetSettings: legacy.widgetSettings
+              ? { ...createDefaultWidgetSettings(), ...legacy.widgetSettings }
+              : targetRoot.widgetSettings,
+            workspaces: normalizedWorkspaces,
+          };
+          rootRef.current = targetRoot;
+          setRoot(targetRoot);
+        }
+      }
+
+      const fullPayload = serializeSections(targetRoot, [
+        'profileSettings',
+        'wallets',
+        'transactions',
+        'categories',
+        'widgetSettings',
+        'workspaces',
+      ]);
+
+      await saveUserSectionsBatch(uid, fullPayload);
+      await verifyUserServerSync(uid);
+
+      const walletCount = targetRoot.workspaces.reduce((s, ws) => s + ws.wallets.length, 0);
+      const txCount = targetRoot.workspaces.reduce((s, ws) => s + ws.transactions.length, 0);
+
+      setSyncStatus('synced');
+      setLastSyncedAt(new Date().toISOString());
+      setSyncError(null);
+
+      return {
+        ok: true,
+        message:
+          recoveredLegacyCount > 0
+            ? `Data lokal lama ditemukan dan berhasil diunggah ke Cloud Firestore (${walletCount} dompet, ${txCount} transaksi).`
+            : `Sinkronisasi berhasil! ${walletCount} dompet & ${txCount} transaksi tersimpan aman di Cloud Firestore.`,
+      };
+    } catch (err) {
+      const msg = mapFirestoreError(err);
+      setSyncStatus('error');
+      setSyncError(msg);
+      return { ok: false, message: msg };
+    }
+  }, []);
 
   const logoutGmail = useCallback(async () => {
     await signOutFirebase();
@@ -1679,7 +1863,10 @@ export function useTrackerStore() {
     refreshFirebaseConfig,
     authLoading,
     syncLoading,
+    syncStatus,
+    lastSyncedAt,
     syncError,
+    forceSyncToCloud,
     activeGmail,
     logoutGmail,
     root,

@@ -11,10 +11,12 @@ import {
   ImagePlus,
   Info,
   LayoutGrid,
+  Loader2,
   LogOut,
   MessageCircle,
   Plus,
   ReceiptText,
+  RefreshCw,
   RotateCcw,
   Smartphone,
   Store,
@@ -69,6 +71,10 @@ interface HeaderModalsProps {
   onReopenOnboarding: () => void;
   onOpenFirebaseConfig: () => void;
   onLogoutGmail: () => void;
+  syncStatus?: 'idle' | 'syncing' | 'synced' | 'error';
+  lastSyncedAt?: string | null;
+  syncError?: string | null;
+  onForceSyncToCloud?: () => Promise<{ ok: boolean; message: string }>;
 }
 
 const EMOJI_CHOICES = ['☕', '🍕', '🛵', '🛍️', '💊', '💼', '🎮', '🏠', '📱', '📦', '🎁', '✨'];
@@ -130,6 +136,10 @@ export function HeaderModals({
   onReopenOnboarding,
   onOpenFirebaseConfig,
   onLogoutGmail,
+  syncStatus = 'idle',
+  lastSyncedAt,
+  syncError,
+  onForceSyncToCloud,
 }: HeaderModalsProps) {
   const [nameInput, setNameInput] = useState(root.userName);
   const [newWsInput, setNewWsInput] = useState('');
@@ -138,6 +148,8 @@ export function HeaderModals({
   const [memberEmail, setMemberEmail] = useState('');
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [forceSyncLoading, setForceSyncLoading] = useState(false);
+  const [forceSyncMsg, setForceSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
   // Custom Category form
@@ -573,10 +585,30 @@ export function HeaderModals({
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                       {activeGmail.email}
                     </p>
-                    <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1 mt-0.5">
-                      <Cloud className="w-3 h-3" />
-                      <span>Sinkron Cloud Firestore (users/{activeGmail.uid?.slice(0, 6)}…)</span>
-                    </p>
+                    {syncStatus === 'error' ? (
+                      <p className="text-[10px] text-rose-600 dark:text-rose-400 font-bold inline-flex items-center gap-1 mt-0.5">
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>Gagal sinkron ke Cloud Firestore</span>
+                      </p>
+                    ) : syncStatus === 'syncing' ? (
+                      <p className="text-[10px] text-sky-600 dark:text-sky-400 font-semibold inline-flex items-center gap-1 mt-0.5">
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>Menyinkronkan ke Cloud Firestore...</span>
+                      </p>
+                    ) : (
+                      <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold inline-flex items-center gap-1 mt-0.5">
+                        <Cloud className="w-3 h-3" />
+                        <span>
+                          ☁️ Tersinkron ke Cloud (users/{activeGmail.uid?.slice(0, 6)}…)
+                          {lastSyncedAt
+                            ? ` · ${new Date(lastSyncedAt).toLocaleTimeString('id-ID', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}`
+                            : ''}
+                        </span>
+                      </p>
+                    )}
                   </div>
                 </div>
                 <button
@@ -591,6 +623,54 @@ export function HeaderModals({
                   <span>Keluar</span>
                 </button>
               </div>
+
+              {syncError && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{syncError}</span>
+                </div>
+              )}
+
+              {/* Tombol Sync Ulang / Upload Data Lokal ke Cloud */}
+              {onForceSyncToCloud && (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    disabled={forceSyncLoading}
+                    onClick={() => {
+                      setForceSyncLoading(true);
+                      setForceSyncMsg(null);
+                      void onForceSyncToCloud().then((res) => {
+                        setForceSyncLoading(false);
+                        setForceSyncMsg({ ok: res.ok, text: res.message });
+                      });
+                    }}
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm shadow-pink-500/20"
+                  >
+                    {forceSyncLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-4 h-4" />
+                    )}
+                    <span>
+                      {forceSyncLoading
+                        ? 'Sedang Mengunggah ke Cloud Firestore...'
+                        : 'Sync Ulang / Upload Data Lokal ke Cloud'}
+                    </span>
+                  </button>
+                  {forceSyncMsg && (
+                    <p
+                      className={`p-2.5 rounded-xl text-xs font-semibold ${
+                        forceSyncMsg.ok
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900'
+                          : 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-900'
+                      }`}
+                    >
+                      {forceSyncMsg.text}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Konfigurasi Firebase */}
               <button
