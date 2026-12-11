@@ -1,5 +1,5 @@
 import { AlertTriangle, Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AiFinanceAssistantModal } from './components/AiFinanceAssistantModal';
 import { AiQuickInputModal } from './components/AiQuickInputModal';
 import { AiReceiptScannerModal } from './components/AiReceiptScannerModal';
@@ -39,6 +39,15 @@ export default function App() {
   const [quickAiMode, setQuickAiMode] = useState<'voice' | 'chat'>('voice');
 
   const [assistantOpen, setAssistantOpen] = useState(false);
+
+  useEffect(() => {
+    if (
+      store.root.simpleMode &&
+      (activeTab === 'rencana' || activeTab === 'komunitas' || activeTab === 'profil')
+    ) {
+      setActiveTab('beranda');
+    }
+  }, [activeTab, store.root.simpleMode]);
 
   if (store.authLoading) {
     return (
@@ -105,8 +114,11 @@ export default function App() {
         workspaces={store.root.workspaces}
         activeWorkspace={store.workspace}
         darkMode={store.root.darkMode}
+        simpleMode={store.root.simpleMode}
+        businessMode={store.root.businessMode}
         alertCount={store.derived.alerts.length}
         onToggleDarkMode={store.toggleDarkMode}
+        onToggleBusinessMode={store.toggleBusinessMode}
         onSelectWorkspace={store.switchWorkspace}
         onCreateWorkspace={store.createWorkspace}
         onOpenMenu={() => setHeaderModal('menu')}
@@ -139,12 +151,14 @@ export default function App() {
             activeGmail={store.activeGmail}
             userLevel={store.derived.userLevel}
             simpleMode={store.root.simpleMode}
+            businessMode={store.root.businessMode}
             workspace={store.workspace}
             categories={store.categories}
             totalWalletBalance={store.derived.totalWalletBalance}
+            totalInvestmentValue={store.derived.totalInvestmentValue}
             netWorth={store.derived.netWorth}
             onboarding={store.derived.onboarding}
-            onToggleSimpleMode={store.toggleSimpleMode}
+            onSetSimpleMode={store.setSimpleMode}
             onDismissOnboarding={() => store.dismissOnboarding(true)}
             onToggleSeedTomorrow={() => store.toggleOnboardingStep('seed_tomorrow')}
             onAddWallet={store.addWallet}
@@ -160,6 +174,7 @@ export default function App() {
           <TransactionsView
             workspace={store.workspace}
             categories={store.categories}
+            simpleMode={store.root.simpleMode}
             onOpenNewTx={openNewTx}
             onOpenAiScan={() => openAiScan()}
             onEditTx={openEditTx}
@@ -227,12 +242,15 @@ export default function App() {
             onToggleIncludeDebt={store.toggleIncludeDebtInNetWorth}
             onToggleRoadmapStep={store.toggleRoadmapStep}
             onSetPaydayDay={store.setPaydayDay}
+            onOpenSettings={() => setHeaderModal('settings')}
           />
         )}
 
         {activeTab === 'kesehatan' && (
           <HealthView
             workspace={store.workspace}
+            categories={store.categories}
+            simpleMode={store.root.simpleMode}
             totalWalletBalance={store.derived.totalWalletBalance}
             totalInvestmentValue={store.derived.totalInvestmentValue}
             totalPhysicalAssets={store.derived.totalPhysicalAssets}
@@ -240,12 +258,14 @@ export default function App() {
             totalActiveDebt={store.derived.totalActiveDebt}
             grossAssets={store.derived.grossAssets}
             onNavigateTab={handleNavigateTab}
+            onOpenAiAssistant={() => setAssistantOpen(true)}
           />
         )}
       </main>
 
       <BottomNav
         activeTab={activeTab}
+        simpleMode={store.root.simpleMode}
         onSelectTab={setActiveTab}
         onOpenQuickAdd={() => openNewTx({ type: 'expense' })}
         onOpenAiScan={() => openAiScan()}
@@ -323,6 +343,7 @@ export default function App() {
         onUpdateUserName={store.setUserName}
         onToggleDarkMode={store.toggleDarkMode}
         onToggleSimpleMode={store.toggleSimpleMode}
+        onSetSimpleMode={store.setSimpleMode}
         onSetLanguage={store.setLanguage}
         onToggleBusinessMode={store.toggleBusinessMode}
         onCreateWorkspace={store.createWorkspace}

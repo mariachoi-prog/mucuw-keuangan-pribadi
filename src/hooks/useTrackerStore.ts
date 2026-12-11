@@ -540,6 +540,16 @@ export function useTrackerStore() {
     );
   }, [commitRootChange]);
 
+  const setSimpleMode = useCallback(
+    (simpleMode: boolean) => {
+      commitRootChange(
+        (prev) => (prev.simpleMode === simpleMode ? prev : { ...prev, simpleMode }),
+        ['profileSettings'],
+      );
+    },
+    [commitRootChange],
+  );
+
   const setLanguage = useCallback(
     (language: 'id' | 'en') => {
       commitRootChange(
@@ -1678,6 +1688,7 @@ export function useTrackerStore() {
     derived,
     toggleDarkMode,
     toggleSimpleMode,
+    setSimpleMode,
     setLanguage,
     toggleBusinessMode,
     setUserName,

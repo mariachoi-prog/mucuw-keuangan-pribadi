@@ -1,16 +1,20 @@
 import { ArcElement, Chart as ChartJS, Legend, Tooltip } from 'chart.js';
 import {
   AlertCircle,
+  ArrowDownLeft,
+  ArrowUpRight,
   CheckCircle2,
   HeartPulse,
   PiggyBank,
   Scale,
   ShieldCheck,
+  Sparkles,
+  TrendingUp,
   Wallet,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Doughnut } from 'react-chartjs-2';
-import { MainTab, WealthChapter, WorkspaceData } from '../types/tracker';
+import { CategoryItem, MainTab, WealthChapter, WorkspaceData } from '../types/tracker';
 import { formatRupiah, toMonthKey } from '../utils/format';
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 
@@ -18,6 +22,8 @@ ChartJS.register(ArcElement, Tooltip, Legend);
 
 interface HealthViewProps {
   workspace: WorkspaceData;
+  categories?: CategoryItem[];
+  simpleMode?: boolean;
   totalWalletBalance: number;
   totalInvestmentValue: number;
   totalPhysicalAssets: number;
@@ -25,10 +31,13 @@ interface HealthViewProps {
   totalActiveDebt: number;
   grossAssets: number;
   onNavigateTab: (tab: MainTab, wealthChapter?: WealthChapter) => void;
+  onOpenAiAssistant?: () => void;
 }
 
 export function HealthView({
   workspace,
+  categories = [],
+  simpleMode = false,
   totalWalletBalance,
   totalInvestmentValue,
   totalPhysicalAssets,
@@ -36,6 +45,7 @@ export function HealthView({
   totalActiveDebt,
   grossAssets,
   onNavigateTab,
+  onOpenAiAssistant,
 }: HealthViewProps) {
   const now = new Date();
   const currentYM = toMonthKey(now.getFullYear(), now.getMonth());
@@ -64,6 +74,23 @@ export function HealthView({
     const monthlyExpense = scopedTxs
       .filter((t) => t.type === 'expense' && t.date.startsWith(currentYM))
       .reduce((s, t) => s + t.amount, 0);
+    const monthlyNet = monthlyIncome - monthlyExpense;
+
+    // Top expense category for current month (or overall fallback)
+    const monthExpTxs = scopedTxs.filter((t) => t.type === 'expense' && t.date.startsWith(currentYM));
+    const catTotals = new Map<string, number>();
+    monthExpTxs.forEach((t) => {
+      catTotals.set(t.categoryId, (catTotals.get(t.categoryId) || 0) + t.amount);
+    });
+    let topCategoryName: string | null = null;
+    let topCategoryAmount = 0;
+    catTotals.forEach((amt, catId) => {
+      if (amt > topCategoryAmount) {
+        topCategoryAmount = amt;
+        const found = categories.find((c) => c.id === catId);
+        topCategoryName = found ? `${found.emoji ? `${found.emoji} ` : ''}${found.name}` : 'Lainnya';
+      }
+    });
 
     // Fallback to overall totals if current month has 0 yet
     const refIncome =
@@ -145,6 +172,11 @@ export function HealthView({
     return {
       hasEnoughData,
       scopedLiquidBalance,
+      monthlyIncome,
+      monthlyExpense,
+      monthlyNet,
+      topCategoryName,
+      topCategoryAmount,
       refIncome,
       refExpense,
       savingRate,
@@ -157,6 +189,7 @@ export function HealthView({
       badgeBg,
     };
   }, [
+    categories,
     currentYM,
     grossAssets,
     selectedWallet,
@@ -207,24 +240,50 @@ export function HealthView({
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-pink-600 dark:text-pink-300">
               <PawPrintIcon className="w-3.5 h-3.5" />
-              <span>Laporan & Kesehatan Finansial</span>
+              <span>{simpleMode ? 'Report Singkat' : 'Laporan & Kesehatan Finansial'}</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  simpleMode
+                    ? 'bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200'
+                    : 'bg-gradient-to-r from-sky-500 to-pink-500 text-white'
+                }`}
+              >
+                {simpleMode ? 'SIMPLE' : 'PRO ✨'}
+              </span>
             </div>
             <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">
-              Report Keuangan {selectedWallet ? `· ${selectedWallet.name}` : 'Lengkap'}
+              {simpleMode
+                ? `Report Singkat ${selectedWallet ? `· ${selectedWallet.name}` : 'Arus Kas'}`
+                : `Report Keuangan ${selectedWallet ? `· ${selectedWallet.name}` : 'Lengkap'}`}
             </h1>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Pantau skor kesehatan finansial & distribusi saldo semua dompet secara real-time
+              {simpleMode
+                ? 'Ringkasan arus kas bulan ini, saldo semua dompet, & AI summary singkat'
+                : 'Pantau skor kesehatan finansial & distribusi saldo semua dompet secara real-time'}
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigateTab('profil', 'rekening')}
-          className="min-h-[40px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-pink-500/20 shrink-0"
-        >
-          <PawPrintIcon className="w-3.5 h-3.5 text-white" />
-          <span>Kelola Rekening</span>
-        </button>
+        {simpleMode ? (
+          onOpenAiAssistant && (
+            <button
+              type="button"
+              onClick={onOpenAiAssistant}
+              className="min-h-[40px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-pink-500/20 shrink-0"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-white" />
+              <span>Tanya AI Keuangan</span>
+            </button>
+          )
+        ) : (
+          <button
+            type="button"
+            onClick={() => onNavigateTab('profil', 'rekening')}
+            className="min-h-[40px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-pink-500/20 shrink-0"
+          >
+            <PawPrintIcon className="w-3.5 h-3.5 text-white" />
+            <span>Kelola Rekening</span>
+          </button>
+        )}
       </section>
 
       {/* Filter Dompet Lengkap di Report (Tanpa Batas) */}
@@ -277,6 +336,92 @@ export function HealthView({
           </div>
         </section>
       )}
+
+      {simpleMode ? (
+        <>
+          {/* Arus Kas Bulan Ini (Mode Simple) */}
+          <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-3xl glossy-card p-4">
+              <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                <span>Pemasukan Bulan Ini</span>
+                <ArrowDownLeft className="w-4 h-4" />
+              </div>
+              <p className="mt-2 text-xl font-extrabold font-num text-emerald-600 dark:text-emerald-400">
+                {formatRupiah(metrics.monthlyIncome)}
+              </p>
+            </div>
+
+            <div className="rounded-3xl glossy-card p-4">
+              <div className="flex items-center justify-between text-xs font-bold text-pink-700 dark:text-pink-300">
+                <span>Pengeluaran Bulan Ini</span>
+                <ArrowUpRight className="w-4 h-4" />
+              </div>
+              <p className="mt-2 text-xl font-extrabold font-num text-pink-600 dark:text-pink-400">
+                {formatRupiah(metrics.monthlyExpense)}
+              </p>
+            </div>
+
+            <div className="rounded-3xl glossy-card p-4">
+              <div className="flex items-center justify-between text-xs font-bold text-sky-700 dark:text-sky-300">
+                <span>Selisih Arus Kas</span>
+                <TrendingUp className="w-4 h-4" />
+              </div>
+              <p
+                className={`mt-2 text-xl font-extrabold font-num ${
+                  metrics.monthlyNet >= 0
+                    ? 'text-sky-700 dark:text-sky-300'
+                    : 'text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                {formatRupiah(metrics.monthlyNet, true)}
+              </p>
+            </div>
+          </section>
+
+          {/* AI Summary Singkat (Mode Simple) */}
+          <section className="rounded-3xl bg-gradient-to-br from-sky-50/95 via-white to-pink-50/95 dark:from-slate-900 dark:via-slate-900 dark:to-pink-950/30 border border-pink-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <KawaiiCatMascot
+                variant="coach"
+                alt="Maskot kucing AI Summary Singkat"
+                className="w-14 h-14 rounded-2xl shrink-0"
+              />
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-pink-600 dark:text-pink-300">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>AI Summary Singkat</span>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                  {metrics.monthlyIncome === 0 && metrics.monthlyExpense === 0
+                    ? 'Belum ada arus kas tercatat di bulan ini. Yuk catat transaksi pertamamu atau scan struk agar AI bisa merangkum pola belanjamu!'
+                    : metrics.monthlyNet >= 0
+                      ? `Arus kasmu bulan ini surplus ${formatRupiah(metrics.monthlyNet)} (rasio simpan ${metrics.savingRate}%).${
+                          metrics.topCategoryName
+                            ? ` Pengeluaran terbesar ada di kategori ${metrics.topCategoryName} (${formatRupiah(metrics.topCategoryAmount)}).`
+                            : ''
+                        }`
+                      : `Pengeluaran bulan ini lebih besar ${formatRupiah(Math.abs(metrics.monthlyNet))} dari pemasukan.${
+                          metrics.topCategoryName
+                            ? ` Pos terbesar ada di ${metrics.topCategoryName} (${formatRupiah(metrics.topCategoryAmount)}).`
+                            : ''
+                        } Coba rem pengeluaran non-esensial minggu ini.`}
+                </p>
+              </div>
+            </div>
+            {onOpenAiAssistant && (
+              <button
+                type="button"
+                onClick={onOpenAiAssistant}
+                className="min-h-[42px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 shadow-md shadow-pink-500/20"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Tanya AI Detail</span>
+              </button>
+            )}
+          </section>
+        </>
+      ) : (
+        <>
 
       {/* Kartu Skor Kesehatan Finansial */}
       <section className="rounded-3xl glossy-card p-5">
@@ -424,54 +569,7 @@ export function HealthView({
         </div>
       </section>
 
-      {/* Distribusi Saldo Semua Dompet (Tampil Lengkap Tanpa Batas) */}
-      {workspace.wallets.length > 0 && (
-        <section className="rounded-3xl glossy-card p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
-              <PawPrintIcon className="w-4 h-4 text-pink-500" />
-              <span>Distribusi Saldo Semua Dompet ({workspace.wallets.length})</span>
-            </h2>
-            <span className="text-xs font-bold font-num text-sky-700 dark:text-sky-300">
-              Total {formatRupiah(totalWalletBalance)}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {workspace.wallets.map((w) => {
-              const sharePct =
-                totalWalletBalance > 0
-                  ? Math.max(0, Math.min(100, Math.round((w.balance / totalWalletBalance) * 100)))
-                  : 0;
-              return (
-                <div
-                  key={w.id}
-                  className="p-3 rounded-2xl bg-gradient-to-br from-sky-50/70 via-white to-pink-50/70 dark:from-slate-800/80 dark:to-slate-900 border border-pink-100/80 dark:border-slate-700 space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                      {w.name}
-                    </span>
-                    <span className="text-[11px] font-bold text-pink-600 dark:text-pink-300 tabular-nums shrink-0">
-                      {sharePct}%
-                    </span>
-                  </div>
-                  <p className="text-sm font-extrabold font-num text-slate-900 dark:text-white">
-                    {formatRupiah(w.balance)}
-                  </p>
-                  <div className="h-1.5 rounded-full bg-sky-100 dark:bg-slate-700 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-sky-400 to-pink-400"
-                      style={{ width: `${sharePct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Grafik Komposisi & Rekomendasi */}
+      {/* Grafik Komposisi, Analisis Mendalam AI & Rekomendasi (Mode Pro) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         <div className="lg:col-span-5 rounded-3xl glossy-card p-5 flex flex-col justify-between">
           <h2 className="font-display text-base font-bold text-slate-900 dark:text-white mb-3">
@@ -503,9 +601,21 @@ export function HealthView({
         </div>
 
         <div className="lg:col-span-7 rounded-3xl glossy-card p-5 space-y-3">
-          <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
-            Langkah Peningkatan Kesehatan Finansial
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+              Langkah Peningkatan Kesehatan Finansial
+            </h2>
+            {onOpenAiAssistant && (
+              <button
+                type="button"
+                onClick={onOpenAiAssistant}
+                className="min-h-[34px] px-3 rounded-xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Analisis Mendalam AI</span>
+              </button>
+            )}
+          </div>
           <div className="space-y-2.5 text-xs">
             <div className="p-3 rounded-2xl bg-sky-50/70 dark:bg-slate-800/70 flex items-start gap-2.5">
               {metrics.savingRate >= 20 ? (
@@ -557,6 +667,55 @@ export function HealthView({
           </div>
         </div>
       </section>
+        </>
+      )}
+
+      {/* Distribusi Saldo Semua Dompet (Tampil Lengkap Tanpa Batas di Simple & Pro) */}
+      {workspace.wallets.length > 0 && (
+        <section className="rounded-3xl glossy-card p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
+              <PawPrintIcon className="w-4 h-4 text-pink-500" />
+              <span>Distribusi Saldo Semua Dompet ({workspace.wallets.length})</span>
+            </h2>
+            <span className="text-xs font-bold font-num text-sky-700 dark:text-sky-300">
+              Total {formatRupiah(totalWalletBalance)}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {workspace.wallets.map((w) => {
+              const sharePct =
+                totalWalletBalance > 0
+                  ? Math.max(0, Math.min(100, Math.round((w.balance / totalWalletBalance) * 100)))
+                  : 0;
+              return (
+                <div
+                  key={w.id}
+                  className="p-3 rounded-2xl bg-gradient-to-br from-sky-50/70 via-white to-pink-50/70 dark:from-slate-800/80 dark:to-slate-900 border border-pink-100/80 dark:border-slate-700 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {w.name}
+                    </span>
+                    <span className="text-[11px] font-bold text-pink-600 dark:text-pink-300 tabular-nums shrink-0">
+                      {sharePct}%
+                    </span>
+                  </div>
+                  <p className="text-sm font-extrabold font-num text-slate-900 dark:text-white">
+                    {formatRupiah(w.balance)}
+                  </p>
+                  <div className="h-1.5 rounded-full bg-sky-100 dark:bg-slate-700 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-sky-400 to-pink-400"
+                      style={{ width: `${sharePct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

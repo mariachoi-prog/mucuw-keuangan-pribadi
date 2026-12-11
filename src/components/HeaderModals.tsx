@@ -51,6 +51,7 @@ interface HeaderModalsProps {
   onUpdateUserName: (name: string) => void;
   onToggleDarkMode: () => void;
   onToggleSimpleMode: () => void;
+  onSetSimpleMode?: (simple: boolean) => void;
   onSetLanguage: (lang: 'id' | 'en') => void;
   onToggleBusinessMode: () => void;
   onCreateWorkspace: (name: string) => void;
@@ -111,6 +112,7 @@ export function HeaderModals({
   onUpdateUserName,
   onToggleDarkMode,
   onToggleSimpleMode,
+  onSetSimpleMode,
   onSetLanguage,
   onToggleBusinessMode,
   onCreateWorkspace,
@@ -171,14 +173,15 @@ export function HeaderModals({
   };
 
   if (activeModal === 'menu') {
-    const navItems: { id: MainTab; label: string; desc: string; icon: typeof LayoutGrid }[] = [
-      { id: 'beranda', label: 'Beranda', desc: 'Ringkasan & langkah awal', icon: LayoutGrid },
-      { id: 'transaksi', label: 'Transaksi', desc: 'Riwayat & heatmap harian', icon: ReceiptText },
-      { id: 'rencana', label: 'Rencana', desc: 'Anggaran & target tabungan', icon: Target },
-      { id: 'komunitas', label: 'Komunitas', desc: 'Tantangan & diskusi', icon: MessageCircle },
-      { id: 'profil', label: 'Profil & Kekayaan', desc: 'Rekening, aset, & utang', icon: User },
-      { id: 'kesehatan', label: 'Kesehatan Finansial', desc: 'Skor & rasio keuangan', icon: HeartPulse },
+    const allNavItems: { id: MainTab; label: string; desc: string; icon: typeof LayoutGrid; proOnly?: boolean }[] = [
+      { id: 'beranda', label: 'Beranda', desc: 'Ringkasan & saldo semua dompet', icon: LayoutGrid },
+      { id: 'transaksi', label: 'Transaksi', desc: root.simpleMode ? 'Riwayat harian & filter dompet' : 'Riwayat & heatmap harian', icon: ReceiptText },
+      { id: 'rencana', label: 'Rencana', desc: 'Anggaran & target tabungan', icon: Target, proOnly: true },
+      { id: 'komunitas', label: 'Komunitas', desc: 'Tantangan & diskusi', icon: MessageCircle, proOnly: true },
+      { id: 'profil', label: 'Profil & Kekayaan', desc: 'Rekening, aset, & utang', icon: User, proOnly: true },
+      { id: 'kesehatan', label: root.simpleMode ? 'Report Singkat' : 'Kesehatan Finansial', desc: root.simpleMode ? 'Arus kas & AI summary singkat' : 'Skor & rasio keuangan', icon: HeartPulse },
     ];
+    const navItems = root.simpleMode ? allNavItems.filter((item) => !item.proOnly) : allNavItems;
 
     return (
       <div className="fixed inset-0 z-50 flex bg-slate-950/50 backdrop-blur-sm">
@@ -221,6 +224,36 @@ export function HeaderModals({
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                   {activeGmail.email}
                 </p>
+              </div>
+            </div>
+
+            <div className="p-2 rounded-2xl bg-sky-50/80 dark:bg-slate-800/80 border border-sky-100 dark:border-slate-700 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 pl-1">
+                Mode Tampilan
+              </span>
+              <div className="inline-flex items-center p-0.5 rounded-xl bg-white dark:bg-slate-900 border border-pink-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => (onSetSimpleMode ? onSetSimpleMode(true) : !root.simpleMode && onToggleSimpleMode())}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                    root.simpleMode
+                      ? 'bg-sky-500 text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  SIMPLE
+                </button>
+                <button
+                  type="button"
+                  onClick={() => (onSetSimpleMode ? onSetSimpleMode(false) : root.simpleMode && onToggleSimpleMode())}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                    !root.simpleMode
+                      ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  PRO ✨
+                </button>
               </div>
             </div>
 
@@ -620,26 +653,58 @@ export function HeaderModals({
                     />
                   </button>
                 </div>
-                <div className="px-3.5 py-3 flex items-center justify-between">
+                <div className="px-3.5 py-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white">Mode SIMPLE</p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                        Mode Tampilan
+                      </p>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                          !root.simpleMode
+                            ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white'
+                            : 'bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200'
+                        }`}
+                      >
+                        {!root.simpleMode ? 'PRO ✨' : 'SIMPLE'}
+                      </span>
+                    </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Tampilan Beranda lebih ringkas
+                      Bebas ganti Simple ↔ Pro tanpa mengubah data Cloud Firestore
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={onToggleSimpleMode}
-                    className={`w-12 h-7 rounded-full p-1 transition-colors ${
-                      root.simpleMode ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
-                    }`}
-                  >
-                    <span
-                      className={`block w-5 h-5 rounded-full bg-white transition-transform ${
-                        root.simpleMode ? 'translate-x-5' : 'translate-x-0'
+                  <div className="inline-flex items-center p-1 rounded-2xl bg-sky-50 dark:bg-slate-800 border border-pink-100 dark:border-slate-700 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSetSimpleMode
+                          ? onSetSimpleMode(true)
+                          : !root.simpleMode && onToggleSimpleMode()
+                      }
+                      className={`min-h-[34px] px-3 rounded-xl text-xs font-bold transition-all ${
+                        root.simpleMode
+                          ? 'bg-sky-500 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300'
                       }`}
-                    />
-                  </button>
+                    >
+                      SIMPLE
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSetSimpleMode
+                          ? onSetSimpleMode(false)
+                          : root.simpleMode && onToggleSimpleMode()
+                      }
+                      className={`min-h-[34px] px-3 rounded-xl text-xs font-bold transition-all ${
+                        !root.simpleMode
+                          ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      PRO ✨
+                    </button>
+                  </div>
                 </div>
                 <div className="px-3.5 py-3 flex items-center justify-between gap-2">
                   <div>

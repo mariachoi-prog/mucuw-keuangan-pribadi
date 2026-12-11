@@ -28,6 +28,7 @@ type TimeFilterTab = 'hari' | 'minggu' | 'bulan' | 'tahun' | 'semua';
 interface TransactionsViewProps {
   workspace: WorkspaceData;
   categories: CategoryItem[];
+  simpleMode?: boolean;
   onOpenNewTx: (initial?: TxModalInitial) => void;
   onOpenAiScan: () => void;
   onEditTx: (tx: TransactionItem) => void;
@@ -37,6 +38,7 @@ interface TransactionsViewProps {
 export function TransactionsView({
   workspace,
   categories,
+  simpleMode = false,
   onOpenNewTx,
   onOpenAiScan,
   onEditTx,
@@ -165,7 +167,7 @@ export function TransactionsView({
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-pink-600 dark:text-pink-300">
               <PawPrintIcon className="w-3.5 h-3.5" />
-              <span>Buku Kas & Mutasi</span>
+              <span>{simpleMode ? 'Catatan Harian Ringkas' : 'Buku Kas & Mutasi'}</span>
             </div>
             <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">
               Catatan Transaksi
@@ -314,7 +316,8 @@ export function TransactionsView({
         </section>
       )}
 
-      {/* Spending Heatmap Accordion */}
+      {/* Spending Heatmap Accordion (Mode Pro) */}
+      {!simpleMode && (
       <section className="rounded-3xl glossy-card overflow-hidden">
         <button
           type="button"
@@ -404,6 +407,7 @@ export function TransactionsView({
           </div>
         )}
       </section>
+      )}
 
       {/* Pencarian, Filter, Scan AI & Unduh Laporan */}
       <section className="rounded-3xl glossy-card p-3.5 space-y-3">
@@ -443,16 +447,18 @@ export function TransactionsView({
             <span>Scan AI</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onExportCsv}
-            aria-label="Ekspor laporan ke CSV / Google Sheets"
-            className="min-h-[40px] px-3 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950 inline-flex items-center gap-1.5"
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Ekspor CSV / Sheets</span>
-            <span className="sm:hidden">CSV</span>
-          </button>
+          {!simpleMode && (
+            <button
+              type="button"
+              onClick={onExportCsv}
+              aria-label="Ekspor laporan ke CSV / Google Sheets"
+              className="min-h-[40px] px-3 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950 inline-flex items-center gap-1.5"
+            >
+              <Download className="w-4 h-4" />
+              <span className="hidden sm:inline">Ekspor CSV / Sheets</span>
+              <span className="sm:hidden">CSV</span>
+            </button>
+          )}
         </div>
 
         {filterOpen && (

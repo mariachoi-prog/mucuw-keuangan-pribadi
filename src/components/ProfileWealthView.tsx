@@ -18,6 +18,7 @@ import {
   Landmark,
   Lock,
   Plus,
+  Settings,
   Smartphone,
   Trash2,
   TrendingUp,
@@ -78,6 +79,7 @@ interface ProfileWealthViewProps {
   onToggleIncludeDebt: () => void;
   onToggleRoadmapStep: (stepId: string) => void;
   onSetPaydayDay: (day: number | null) => void;
+  onOpenSettings?: () => void;
 }
 
 const CHAPTERS: {
@@ -168,6 +170,7 @@ export function ProfileWealthView({
   onToggleIncludeDebt,
   onToggleRoadmapStep,
   onSetPaydayDay,
+  onOpenSettings,
 }: ProfileWealthViewProps) {
   // Wallet modals & history
   const [walletModalOpen, setWalletModalOpen] = useState(false);
@@ -369,13 +372,25 @@ export function ProfileWealthView({
     <div className="space-y-4 pb-6">
       {/* Multi-Bab Geser Horizontal */}
       <section className="space-y-1.5">
-        <div className="flex items-center justify-between px-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             Geser untuk pindah bab
           </p>
-          <span className="text-xs font-bold font-num text-slate-700 dark:text-slate-200">
-            Net Worth: {formatRupiah(netWorth)}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold font-num text-slate-700 dark:text-slate-200">
+              Net Worth: {formatRupiah(netWorth)}
+            </span>
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="min-h-[32px] px-2.5 rounded-xl bg-sky-50 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-[11px] font-bold text-sky-700 dark:text-sky-300 inline-flex items-center gap-1 hover:bg-sky-100"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>Pengaturan & Backup</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">

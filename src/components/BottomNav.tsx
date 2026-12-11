@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Camera,
   Edit3,
   HeartPulse,
@@ -17,6 +18,7 @@ import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 
 interface BottomNavProps {
   activeTab: MainTab;
+  simpleMode: boolean;
   onSelectTab: (tab: MainTab) => void;
   onOpenQuickAdd: () => void;
   onOpenAiScan: () => void;
@@ -24,7 +26,7 @@ interface BottomNavProps {
   onOpenAiAssistant: () => void;
 }
 
-const NAV_ITEMS: { id: MainTab; label: string; icon: typeof LayoutGrid }[] = [
+const PRO_NAV_ITEMS: { id: MainTab; label: string; icon: typeof LayoutGrid }[] = [
   { id: 'beranda', label: 'Beranda', icon: LayoutGrid },
   { id: 'transaksi', label: 'Transaksi', icon: ReceiptText },
   { id: 'rencana', label: 'Rencana', icon: Target },
@@ -35,6 +37,7 @@ const NAV_ITEMS: { id: MainTab; label: string; icon: typeof LayoutGrid }[] = [
 
 export function BottomNav({
   activeTab,
+  simpleMode,
   onSelectTab,
   onOpenQuickAdd,
   onOpenAiScan,
@@ -42,6 +45,87 @@ export function BottomNav({
   onOpenAiAssistant,
 }: BottomNavProps) {
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
+
+  if (simpleMode) {
+    return (
+      <nav
+        aria-label="Navigasi utama mode simple"
+        className="fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-sky-100/90 dark:border-pink-950/50"
+      >
+        <div className="mx-auto max-w-2xl h-full grid grid-cols-5 items-center px-1">
+          <button
+            type="button"
+            onClick={() => onSelectTab('beranda')}
+            className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${
+              activeTab === 'beranda'
+                ? 'text-pink-600 dark:text-pink-400 bg-gradient-to-b from-sky-50/90 to-pink-50/90 dark:from-sky-950/30 dark:to-pink-950/30'
+                : 'text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-300'
+            }`}
+          >
+            <LayoutGrid className={`w-5 h-5 ${activeTab === 'beranda' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+            <span className="text-[10px] sm:text-[11px] font-semibold whitespace-nowrap">
+              Beranda
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenAiScan}
+            className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-300 transition-colors"
+          >
+            <Camera className="w-5 h-5 stroke-[2]" />
+            <span className="text-[10px] sm:text-[11px] font-semibold whitespace-nowrap">
+              Scan Struk
+            </span>
+          </button>
+
+          <div className="flex flex-col items-center justify-center">
+            <button
+              type="button"
+              onClick={onOpenQuickAdd}
+              aria-label="Catat transaksi cepat atau pindah saldo"
+              className="-mt-5 w-13 h-13 rounded-full bg-gradient-to-br from-sky-500 via-blue-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 active:scale-95 text-white shadow-lg shadow-pink-400/35 border-2 border-white dark:border-slate-900 flex items-center justify-center transition-all"
+            >
+              <Plus className="w-7 h-7 stroke-[2.6]" />
+            </button>
+            <span className="text-[10px] font-bold text-pink-600 dark:text-pink-400 leading-tight mt-0.5">
+              Catat
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab('transaksi')}
+            className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${
+              activeTab === 'transaksi'
+                ? 'text-pink-600 dark:text-pink-400 bg-gradient-to-b from-sky-50/90 to-pink-50/90 dark:from-sky-950/30 dark:to-pink-950/30'
+                : 'text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-300'
+            }`}
+          >
+            <ReceiptText className={`w-5 h-5 ${activeTab === 'transaksi' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+            <span className="text-[10px] sm:text-[11px] font-semibold whitespace-nowrap">
+              Transaksi
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab('kesehatan')}
+            className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${
+              activeTab === 'kesehatan'
+                ? 'text-pink-600 dark:text-pink-400 bg-gradient-to-b from-sky-50/90 to-pink-50/90 dark:from-sky-950/30 dark:to-pink-950/30'
+                : 'text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-300'
+            }`}
+          >
+            <BarChart3 className={`w-5 h-5 ${activeTab === 'kesehatan' ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+            <span className="text-[10px] sm:text-[11px] font-semibold whitespace-nowrap truncate max-w-full px-0.5">
+              Report
+            </span>
+          </button>
+        </div>
+      </nav>
+    );
+  }
 
   return (
     <>
@@ -133,7 +217,7 @@ export function BottomNav({
         className="fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-sky-100/90 dark:border-pink-950/50"
       >
         <div className="mx-auto max-w-4xl h-full grid grid-cols-6 items-center px-1">
-          {NAV_ITEMS.map((item) => {
+          {PRO_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
