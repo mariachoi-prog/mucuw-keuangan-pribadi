@@ -1,8 +1,11 @@
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, Loader2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AiFinanceAssistantModal } from './components/AiFinanceAssistantModal';
 import { AiQuickInputModal } from './components/AiQuickInputModal';
-import { AiReceiptScannerModal } from './components/AiReceiptScannerModal';
+import {
+  AiReceiptScannerModal,
+  AutoScanToastPayload,
+} from './components/AiReceiptScannerModal';
 import { BottomNav } from './components/BottomNav';
 import { CommunityView } from './components/CommunityView';
 import { DashboardView } from './components/DashboardView';
@@ -46,6 +49,13 @@ export default function App() {
   const [selectedWalletDetail, setSelectedWalletDetail] = useState<WalletAccount | null>(null);
   const [oneTapOpen, setOneTapOpen] = useState(false);
   const [splitBillOpen, setSplitBillOpen] = useState(false);
+  const [scanToast, setScanToast] = useState<AutoScanToastPayload | null>(null);
+
+  useEffect(() => {
+    if (!scanToast) return;
+    const timer = window.setTimeout(() => setScanToast(null), 5500);
+    return () => window.clearTimeout(timer);
+  }, [scanToast]);
 
   useEffect(() => {
     if (
@@ -405,6 +415,8 @@ export default function App() {
         onSaveTransactionsBatch={store.addTransactionsBatch}
         onQuickAddWallet={store.addWallet}
         onScanSuccessMarkOnboarding={() => store.completeOnboardingStep('ai_scan')}
+        onAutoSaveComplete={(toast) => setScanToast(toast)}
+        onOpenManualForm={() => openNewTx()}
       />
 
       <AiQuickInputModal
@@ -472,6 +484,37 @@ export default function App() {
         onClose={() => setFirebaseConfigOpen(false)}
         onConfigUpdated={store.refreshFirebaseConfig}
       />
+
+      {scanToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md"
+        >
+          <div
+            className={`flex items-start gap-2.5 px-4 py-3 rounded-2xl shadow-xl border backdrop-blur-md text-xs sm:text-sm font-semibold ${
+              scanToast.kind === 'success'
+                ? 'bg-emerald-600/95 text-white border-emerald-500'
+                : 'bg-sky-600/95 text-white border-sky-500'
+            }`}
+          >
+            {scanToast.kind === 'success' ? (
+              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
+            ) : (
+              <Info className="w-5 h-5 shrink-0 mt-0.5" />
+            )}
+            <span className="flex-1 leading-snug">{scanToast.message}</span>
+            <button
+              type="button"
+              onClick={() => setScanToast(null)}
+              aria-label="Tutup notifikasi"
+              className="shrink-0 p-0.5 rounded-lg hover:bg-white/20"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
