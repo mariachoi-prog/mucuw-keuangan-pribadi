@@ -1038,6 +1038,36 @@ export function useTrackerStore() {
     [updateActiveWorkspace, workspace.activeMemberName],
   );
 
+  const addTransactionsBatch = useCallback(
+    (inputs: Omit<TransactionItem, 'id'>[]): TransactionItem[] => {
+      if (!inputs.length) return [];
+      const defaultRecorder =
+        workspace.activeMemberName || rootRef.current.userName || 'Kamu';
+      const nowMs = Date.now();
+      const createdList: TransactionItem[] = inputs.map((input, idx) => ({
+        ...input,
+        recordedBy: input.recordedBy || defaultRecorder,
+        id: `tx_${nowMs}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+      }));
+      updateActiveWorkspace(
+        (ws) => {
+          let nextWallets = ws.wallets;
+          for (const tx of createdList) {
+            nextWallets = applyTxToWallets(nextWallets, tx, 1);
+          }
+          return {
+            ...ws,
+            transactions: [...createdList, ...ws.transactions],
+            wallets: nextWallets,
+          };
+        },
+        ['wallets', 'transactions'],
+      );
+      return createdList;
+    },
+    [updateActiveWorkspace, workspace.activeMemberName],
+  );
+
   const updateTransaction = useCallback(
     (updated: TransactionItem) => {
       const editor = workspace.activeMemberName || rootRef.current.userName || 'Kamu';
@@ -2315,6 +2345,7 @@ export function useTrackerStore() {
     deleteWallet,
     toggleWalletEditLock,
     addTransaction,
+    addTransactionsBatch,
     updateTransaction,
     deleteTransaction,
     upsertBudget,

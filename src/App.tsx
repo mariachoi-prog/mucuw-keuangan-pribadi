@@ -399,7 +399,10 @@ export default function App() {
         }}
         wallets={store.workspace.wallets}
         categories={store.categories}
+        existingTransactions={store.workspace.transactions}
+        userName={store.root.userName}
         onSaveTransaction={store.addTransaction}
+        onSaveTransactionsBatch={store.addTransactionsBatch}
         onQuickAddWallet={store.addWallet}
         onScanSuccessMarkOnboarding={() => store.completeOnboardingStep('ai_scan')}
       />
