@@ -15,7 +15,7 @@ import {
 import { useMemo, useState } from 'react';
 import { Doughnut } from 'react-chartjs-2';
 import { CategoryItem, MainTab, WealthChapter, WorkspaceData } from '../types/tracker';
-import { formatRupiah, toMonthKey } from '../utils/format';
+import { formatRupiah, isPrivacyModeActive, toMonthKey } from '../utils/format';
 import { NetWorthTrendChart } from './NetWorthTrendChart';
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 import { RumahKeuanganCard } from './RumahKeuanganCard';
@@ -316,7 +316,7 @@ export function HealthView({
                   : 'bg-white/90 dark:bg-slate-800 border-sky-100 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-pink-300'
               }`}
             >
-              Semua Dompet ({formatRupiah(totalWalletBalance)})
+              Semua Dompet (<span className="privacy-blur">{formatRupiah(totalWalletBalance)}</span>)
             </button>
             {workspace.wallets.map((w) => {
               const active = selectedWalletId === w.id;
@@ -331,7 +331,7 @@ export function HealthView({
                       : 'bg-white/90 dark:bg-slate-800 border-sky-100 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-pink-300'
                   }`}
                 >
-                  {w.name} · {formatRupiah(w.balance)}
+                  {w.name} · <span className="privacy-blur">{formatRupiah(w.balance)}</span>
                 </button>
               );
             })}
@@ -500,8 +500,8 @@ export function HealthView({
             <span className="text-xs font-normal text-slate-500">pengeluaran/bln</span>
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Dana likuid {formatRupiah(metrics.scopedLiquidBalance)} dibandingkan pengeluaran{' '}
-            {formatRupiah(metrics.refExpense)}.
+            Dana likuid <span className="privacy-blur">{formatRupiah(metrics.scopedLiquidBalance)}</span>{' '}
+            dibandingkan pengeluaran <span className="privacy-blur">{formatRupiah(metrics.refExpense)}</span>.
           </p>
         </div>
 
@@ -530,8 +530,8 @@ export function HealthView({
             {metrics.debtRatio}%
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Total kewajiban {formatRupiah(metrics.liabilities)} dari total aset kotor{' '}
-            {formatRupiah(grossAssets)}.
+            Total kewajiban <span className="privacy-blur">{formatRupiah(metrics.liabilities)}</span>{' '}
+            dari total aset kotor <span className="privacy-blur">{formatRupiah(grossAssets)}</span>.
           </p>
         </div>
       </section>
@@ -571,6 +571,14 @@ export function HealthView({
                     legend: {
                       position: 'bottom',
                       labels: { boxWidth: 10, font: { size: 11 } },
+                    },
+                    tooltip: {
+                      callbacks: {
+                        label: (ctx) =>
+                          ` ${ctx.label}: ${
+                            isPrivacyModeActive() ? 'Rp ••••••' : formatRupiah(Number(ctx.raw) || 0)
+                          }`,
+                      },
                     },
                   },
                 }}

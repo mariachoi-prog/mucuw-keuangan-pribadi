@@ -2,6 +2,8 @@ import {
   Bell,
   Check,
   ChevronDown,
+  Eye,
+  EyeOff,
   HelpCircle,
   Menu,
   Moon,
@@ -22,9 +24,11 @@ interface TopBarProps {
   darkMode: boolean;
   simpleMode: boolean;
   businessMode: boolean;
+  privacyMode: boolean;
   alertCount: number;
   onToggleDarkMode: () => void;
   onToggleBusinessMode: () => void;
+  onTogglePrivacyMode: () => void;
   onSelectWorkspace: (id: string) => void;
   onCreateWorkspace: (name: string) => void;
   onOpenMenu: () => void;
@@ -40,9 +44,11 @@ export function TopBar({
   darkMode,
   simpleMode,
   businessMode,
+  privacyMode,
   alertCount,
   onToggleDarkMode,
   onToggleBusinessMode,
+  onTogglePrivacyMode,
   onSelectWorkspace,
   onCreateWorkspace,
   onOpenMenu,
@@ -66,14 +72,14 @@ export function TopBar({
 
   return (
     <header className="sticky top-0 z-30 h-14 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-sky-100/90 dark:border-pink-950/50">
-      <div className="mx-auto max-w-6xl h-full px-2 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-2">
+      <div className="mx-auto max-w-6xl h-full px-1.5 sm:px-4 flex items-center justify-between gap-1 sm:gap-2">
         {/* Kiri: Hamburger, Mode Terang/Gelap, Bantuan (?) */}
         <div className="flex items-center shrink-0">
           <button
             type="button"
             onClick={onOpenMenu}
             aria-label="Buka menu navigasi"
-            className="min-h-[44px] min-w-[38px] sm:min-w-[42px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
+            className="min-h-[42px] min-w-[34px] sm:min-w-[42px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -81,7 +87,7 @@ export function TopBar({
             type="button"
             onClick={onToggleDarkMode}
             aria-label={darkMode ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-            className="min-h-[44px] min-w-[38px] sm:min-w-[42px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-pink-50 dark:hover:bg-slate-800 transition-colors"
+            className="min-h-[42px] min-w-[34px] sm:min-w-[42px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-pink-50 dark:hover:bg-slate-800 transition-colors"
           >
             {darkMode ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5" />}
           </button>
@@ -98,12 +104,12 @@ export function TopBar({
         </div>
 
         {/* Tengah: Dropdown pemilih ruang kerja + Pengalih Pribadi <-> Bisnis POS di Mode PRO */}
-        <div className="flex items-center justify-center gap-1.5 min-w-0">
+        <div className="flex items-center justify-center gap-1 sm:gap-1.5 min-w-0">
           <div className="relative flex justify-center min-w-0">
             <button
               type="button"
               onClick={() => setDropdownOpen((v) => !v)}
-              className="min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-[#E0F2FE] to-[#FCE7F3] dark:from-slate-800 dark:to-slate-800 hover:from-[#BAE6FD] hover:to-[#FBCFE8] text-slate-900 dark:text-slate-100 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-all max-w-[140px] sm:max-w-[220px] border border-sky-200/70 dark:border-pink-900/40"
+              className="min-h-[36px] sm:min-h-[38px] px-2 sm:px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-[#E0F2FE] to-[#FCE7F3] dark:from-slate-800 dark:to-slate-800 hover:from-[#BAE6FD] hover:to-[#FBCFE8] text-slate-900 dark:text-slate-100 text-[11px] sm:text-sm font-bold inline-flex items-center gap-1 sm:gap-1.5 transition-all max-w-[116px] sm:max-w-[220px] border border-sky-200/70 dark:border-pink-900/40"
             >
               <PawPrintIcon className="w-3.5 h-3.5 text-pink-500 shrink-0" />
               <span className="truncate">{activeWorkspace.name}</span>
@@ -257,8 +263,22 @@ export function TopBar({
           )}
         </div>
 
-        {/* Kanan: Kolaborasi/Keluarga, Notifikasi, Pengaturan */}
+        {/* Kanan: Sensor Saldo, Kolaborasi/Keluarga, Notifikasi, Pengaturan */}
         <div className="flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={onTogglePrivacyMode}
+            title={privacyMode ? 'Tampilkan Saldo (Nonaktifkan Sensor)' : 'Sembunyikan Saldo (Mode Privasi)'}
+            aria-label={privacyMode ? 'Tampilkan saldo' : 'Sembunyikan saldo'}
+            aria-pressed={privacyMode}
+            className={`min-h-[36px] sm:min-h-[38px] min-w-[34px] sm:min-w-[40px] px-1.5 flex items-center justify-center rounded-xl transition-all cursor-pointer ${
+              privacyMode
+                ? 'bg-gradient-to-r from-sky-100 to-pink-100 dark:from-sky-950/70 dark:to-pink-950/70 text-pink-600 dark:text-pink-300 border border-pink-200 dark:border-pink-800/80 shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-pink-50 dark:hover:bg-slate-800 border border-transparent'
+            }`}
+          >
+            {privacyMode ? <EyeOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Eye className="w-4 h-4 sm:w-5 sm:h-5" />}
+          </button>
           {!simpleMode && (
             <button
               type="button"
@@ -273,11 +293,11 @@ export function TopBar({
             type="button"
             onClick={onOpenNotifications}
             aria-label="Notifikasi"
-            className="relative min-h-[44px] min-w-[38px] sm:min-w-[42px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-pink-50 dark:hover:bg-slate-800 transition-colors"
+            className="relative min-h-[42px] min-w-[34px] sm:min-w-[42px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-pink-50 dark:hover:bg-slate-800 transition-colors"
           >
             <Bell className="w-5 h-5" />
             {alertCount > 0 && (
-              <span className="absolute top-2 right-2 min-w-[16px] h-4 px-1 rounded-full bg-pink-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+              <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-pink-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                 {alertCount > 9 ? '9+' : alertCount}
               </span>
             )}
@@ -286,7 +306,7 @@ export function TopBar({
             type="button"
             onClick={onOpenSettings}
             aria-label="Pengaturan"
-            className="min-h-[44px] min-w-[38px] sm:min-w-[42px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
+            className="min-h-[42px] min-w-[34px] sm:min-w-[42px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-800 transition-colors"
           >
             <Settings className="w-5 h-5" />
           </button>

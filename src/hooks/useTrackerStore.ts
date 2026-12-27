@@ -2592,14 +2592,14 @@ export function useTrackerStore() {
         alerts.push({
           id: `notif_bdg_${b.id}`,
           title: `Anggaran ${catName} terlewati`,
-          description: `Pengeluaran ${formatRupiah(spent)} melebihi batas ${formatRupiah(b.limitAmount)}.`,
+          description: `Pengeluaran ${formatRupiah(spent, false, true)} melebihi batas ${formatRupiah(b.limitAmount, false, true)}.`,
           severity: 'danger',
         });
       } else if (pct >= 80) {
         alerts.push({
           id: `notif_bdg_${b.id}`,
           title: `Anggaran ${catName} hampir penuh (${Math.round(pct)}%)`,
-          description: `Terpakai ${formatRupiah(spent)} dari ${formatRupiah(b.limitAmount)}.`,
+          description: `Terpakai ${formatRupiah(spent, false, true)} dari ${formatRupiah(b.limitAmount, false, true)}.`,
           severity: 'warning',
         });
       }
@@ -2618,7 +2618,7 @@ export function useTrackerStore() {
             daysLeft <= 3
               ? `Segera jatuh tempo! ${cc.name} (H-${daysLeft})`
               : `Tagihan ${cc.name} jatuh tempo tgl ${cc.dueDay}`,
-          description: `Pemakaian aktif sebesar ${formatRupiah(cc.currentUsage)}.`,
+          description: `Pemakaian aktif sebesar ${formatRupiah(cc.currentUsage, false, true)}.`,
           severity: daysLeft <= 3 ? 'danger' : 'warning',
         });
       }
@@ -2631,7 +2631,7 @@ export function useTrackerStore() {
           daysLeft === 0
             ? `Jatuh tempo hari ini! ${sub.name}`
             : `Pengingat ${sub.name} (${dueDateLabel})`,
-        description: `Tagihan rutin ${formatRupiah(sub.amount)} belum ditandai lunas bulan ini.`,
+        description: `Tagihan rutin ${formatRupiah(sub.amount, false, true)} belum ditandai lunas bulan ini.`,
         severity: daysLeft === 0 ? 'danger' : 'warning',
       });
     });

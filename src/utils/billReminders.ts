@@ -105,7 +105,7 @@ export function maybeSendDueBillsBrowserNotification(dueBills: DueBillItem[]): v
     const first = dueBills[0];
     const body =
       dueBills.length === 1
-        ? `${first.sub.name} (${formatRupiah(first.sub.amount)}) jatuh tempo ${first.dueDateLabel}.`
+        ? `${first.sub.name} (${formatRupiah(first.sub.amount, false, true)}) jatuh tempo ${first.dueDateLabel}.`
         : `${dueBills.length} tagihan jatuh tempo ≤ 3 hari: ${dueBills
             .slice(0, 3)
             .map((d) => d.sub.name)

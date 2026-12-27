@@ -41,7 +41,7 @@ import {
   WealthChapter,
   WorkspaceData,
 } from '../types/tracker';
-import { formatRupiah, formatShortDate, getTodayYMD } from '../utils/format';
+import { formatRupiah, formatShortDate, getTodayYMD, isPrivacyModeActive } from '../utils/format';
 import { CreditCardCarouselSection } from './CreditCardCarouselSection';
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 import { TxModalInitial } from './TransactionModal';
@@ -897,7 +897,17 @@ export function ProfileWealthView({
                   options={{
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
+                    plugins: {
+                      legend: { display: false },
+                      tooltip: {
+                        callbacks: {
+                          label: (ctx) =>
+                            isPrivacyModeActive()
+                              ? 'Rp ••••••'
+                              : formatRupiah(Number(ctx.parsed.y) || 0),
+                        },
+                      },
+                    },
                     scales: {
                       y: { beginAtZero: true, ticks: { display: false }, grid: { display: false } },
                       x: { grid: { display: false } },

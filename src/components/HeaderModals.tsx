@@ -5,6 +5,8 @@ import {
   Copy,
   Database,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   HeartPulse,
   HelpCircle,
@@ -38,7 +40,7 @@ import {
   WidgetSettings,
   WorkspaceData,
 } from '../types/tracker';
-import { formatRupiah } from '../utils/format';
+import { formatRupiah, maskRupiahText, PrivacyStyle } from '../utils/format';
 
 interface HeaderModalsProps {
   activeModal: 'menu' | 'help' | 'collab' | 'notifications' | 'settings' | null;
@@ -56,6 +58,10 @@ interface HeaderModalsProps {
   onSetSimpleMode?: (simple: boolean) => void;
   onSetLanguage: (lang: 'id' | 'en') => void;
   onToggleBusinessMode: () => void;
+  privacyMode: boolean;
+  privacyStyle: PrivacyStyle;
+  onTogglePrivacyMode: () => void;
+  onSetPrivacyStyle: (style: PrivacyStyle) => void;
   onCreateWorkspace: (name: string) => void;
   onSelectWorkspace: (id: string) => void;
   onAddCustomCategory: (input: { name: string; type: 'expense' | 'income'; emoji: string }) => void;
@@ -121,6 +127,10 @@ export function HeaderModals({
   onSetSimpleMode,
   onSetLanguage,
   onToggleBusinessMode,
+  privacyMode,
+  privacyStyle,
+  onTogglePrivacyMode,
+  onSetPrivacyStyle,
   onCreateWorkspace,
   onSelectWorkspace,
   onAddCustomCategory,
@@ -551,8 +561,12 @@ export function HeaderModals({
                     />
                     <div>
                       <p className="text-xs font-bold text-slate-900 dark:text-white">{al.title}</p>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                        {al.description}
+                      <p
+                        className={`text-xs text-slate-600 dark:text-slate-300 mt-0.5 ${
+                          al.description.includes('Rp ') ? 'privacy-blur' : ''
+                        }`}
+                      >
+                        {maskRupiahText(al.description)}
                       </p>
                     </div>
                   </div>
@@ -784,6 +798,69 @@ export function HeaderModals({
                     >
                       PRO ✨
                     </button>
+                  </div>
+                </div>
+                <div className="px-3.5 py-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                        {privacyMode ? (
+                          <EyeOff className="w-4 h-4 text-pink-500 shrink-0" />
+                        ) : (
+                          <Eye className="w-4 h-4 text-sky-500 shrink-0" />
+                        )}
+                        <span>Mode Privasi / Sensor Saldo</span>
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Sembunyikan angka keuangan di layar tanpa mengubah data asli
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onTogglePrivacyMode}
+                      aria-label={privacyMode ? 'Nonaktifkan sensor saldo' : 'Aktifkan sensor saldo'}
+                      aria-pressed={privacyMode}
+                      className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 cursor-pointer ${
+                        privacyMode
+                          ? 'bg-gradient-to-r from-sky-500 to-pink-500'
+                          : 'bg-slate-300 dark:bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                          privacyMode ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      Gaya sensor:
+                    </span>
+                    <div className="inline-flex items-center p-1 rounded-2xl bg-sky-50 dark:bg-slate-800 border border-pink-100 dark:border-slate-700 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onSetPrivacyStyle('dots')}
+                        className={`min-h-[32px] px-3 rounded-xl text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                          privacyStyle === 'dots'
+                            ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        Rp ••••••
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSetPrivacyStyle('blur')}
+                        className={`min-h-[32px] px-3 rounded-xl text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                          privacyStyle === 'blur'
+                            ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        Blur Kaca
+                      </button>
+                    </div>
                   </div>
                 </div>
                 <div className="px-3.5 py-3 flex items-center justify-between gap-2">

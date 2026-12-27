@@ -1,4 +1,47 @@
-export function formatRupiah(amount: number, showSign = false): string {
+export type PrivacyStyle = 'dots' | 'blur';
+
+let _privacyMode = false;
+let _privacyStyle: PrivacyStyle = 'dots';
+
+export function setPrivacyFormatState(enabled: boolean, style: PrivacyStyle): void {
+  _privacyMode = enabled;
+  _privacyStyle = style;
+}
+
+export function isPrivacyModeActive(): boolean {
+  return _privacyMode;
+}
+
+export function getPrivacyStyle(): PrivacyStyle {
+  return _privacyStyle;
+}
+
+export function isPrivacyBlurActive(): boolean {
+  return _privacyMode && _privacyStyle === 'blur';
+}
+
+export function isPrivacyDotsActive(): boolean {
+  return _privacyMode && _privacyStyle === 'dots';
+}
+
+export function maskRupiahText(text: string): string {
+  if (!_privacyMode || _privacyStyle !== 'dots') return text;
+  return text.replace(/([+-]?Rp\s*)[\d.]+(?:,\d+)?(?:\s*(?:jt|rb|M))?/gi, (_m, prefix: string) => {
+    const cleanPrefix = prefix.trim().startsWith('-')
+      ? '-Rp '
+      : prefix.trim().startsWith('+')
+        ? '+Rp '
+        : 'Rp ';
+    return `${cleanPrefix}••••••`;
+  });
+}
+
+export function formatRupiah(amount: number, showSign = false, bypassPrivacy = false): string {
+  if (!bypassPrivacy && _privacyMode && _privacyStyle === 'dots') {
+    if (amount < 0) return '-Rp ••••••';
+    if (showSign && amount > 0) return '+Rp ••••••';
+    return 'Rp ••••••';
+  }
   const abs = Math.round(Math.abs(amount));
   const formatted = new Intl.NumberFormat('id-ID').format(abs);
   if (amount < 0) return `-Rp ${formatted}`;
@@ -6,7 +49,10 @@ export function formatRupiah(amount: number, showSign = false): string {
   return `Rp ${formatted}`;
 }
 
-export function formatCompactRupiah(amount: number): string {
+export function formatCompactRupiah(amount: number, bypassPrivacy = false): string {
+  if (!bypassPrivacy && _privacyMode && _privacyStyle === 'dots') {
+    return amount < 0 ? '-Rp ••••••' : 'Rp ••••••';
+  }
   const abs = Math.abs(amount);
   const sign = amount < 0 ? '-' : '';
   if (abs >= 1_000_000_000) {
@@ -18,7 +64,7 @@ export function formatCompactRupiah(amount: number): string {
   if (abs >= 1_000) {
     return `${sign}Rp ${Math.round(abs / 1_000)} rb`;
   }
-  return formatRupiah(amount);
+  return formatRupiah(amount, false, bypassPrivacy);
 }
 
 export function getTodayYMD(): string {

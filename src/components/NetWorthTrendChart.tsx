@@ -13,7 +13,7 @@ import { TrendingDown, TrendingUp } from 'lucide-react';
 import { useMemo } from 'react';
 import { Line } from 'react-chartjs-2';
 import { WorkspaceData } from '../types/tracker';
-import { formatRupiah, toMonthKey } from '../utils/format';
+import { formatRupiah, isPrivacyModeActive, toMonthKey } from '../utils/format';
 import { KawaiiCatMascot } from './PawAccent';
 
 ChartJS.register(
@@ -345,7 +345,9 @@ export function NetWorthTrendChart({
                   callbacks: {
                     label: (ctx: TooltipItem<'line'>) => {
                       const val = Number(ctx.parsed.y) || 0;
-                      return ` ${ctx.dataset.label}: ${formatRupiah(val)}`;
+                      return ` ${ctx.dataset.label}: ${
+                        isPrivacyModeActive() ? 'Rp ••••••' : formatRupiah(val)
+                      }`;
                     },
                     afterBody: (items: TooltipItem<'line'>[]) => {
                       const idx = items[0]?.dataIndex;
@@ -373,6 +375,7 @@ export function NetWorthTrendChart({
                   ticks: {
                     font: { size: 10 },
                     callback: (value) => {
+                      if (isPrivacyModeActive()) return '•••';
                       const n = Number(value) || 0;
                       const abs = Math.abs(n);
                       const sign = n < 0 ? '-' : '';

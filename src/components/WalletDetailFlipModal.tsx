@@ -21,7 +21,12 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { Line } from 'react-chartjs-2';
 import { CategoryItem, TransactionItem, WalletAccount, WalletGroup } from '../types/tracker';
-import { getMonthYearLabel, formatRupiah, toMonthKey } from '../utils/format';
+import {
+  formatRupiah,
+  getMonthYearLabel,
+  isPrivacyModeActive,
+  toMonthKey,
+} from '../utils/format';
 import { TxModalInitial } from './TransactionModal';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler, Legend);
@@ -284,7 +289,10 @@ export function WalletDetailFlipModal({
                         legend: { display: false },
                         tooltip: {
                           callbacks: {
-                            label: (ctx) => formatRupiah(Number(ctx.parsed.y || 0)),
+                            label: (ctx) =>
+                              isPrivacyModeActive()
+                                ? 'Rp ••••••'
+                                : formatRupiah(Number(ctx.parsed.y || 0)),
                           },
                         },
                       },
@@ -300,6 +308,7 @@ export function WalletDetailFlipModal({
                             color: '#64748b',
                             maxTicksLimit: 4,
                             callback: (val) => {
+                              if (isPrivacyModeActive()) return '•••';
                               const n = Number(val);
                               if (Math.abs(n) >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}jt`;
                               if (Math.abs(n) >= 1_000) return `${Math.round(n / 1_000)}rb`;

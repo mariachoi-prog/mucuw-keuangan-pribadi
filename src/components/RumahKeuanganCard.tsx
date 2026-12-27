@@ -310,7 +310,7 @@ export function RumahKeuanganCard({
                 <p className="text-[9px] font-bold text-slate-500 uppercase">
                   {isSimulating ? 'Skor Simulasi' : 'Skor Rumah'}
                 </p>
-                <p className="font-num text-xl font-extrabold text-pink-600 dark:text-pink-300 leading-none">
+                <p className="font-num privacy-exempt text-xl font-extrabold text-pink-600 dark:text-pink-300 leading-none">
                   {active.total}
                   <span className="text-[11px] text-slate-400">/100</span>
                   {isSimulating && scoreDiff !== 0 && (
@@ -353,7 +353,7 @@ export function RumahKeuanganCard({
                         {p.name}{' '}
                         <span className="font-normal text-[11px] text-slate-500">· {p.desc}</span>
                       </span>
-                      <span className="font-num font-extrabold text-slate-900 dark:text-white">
+                      <span className="font-num privacy-exempt font-extrabold text-slate-900 dark:text-white">
                         {p.score}/{p.max}
                       </span>
                     </div>
@@ -382,7 +382,11 @@ export function RumahKeuanganCard({
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <p className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug min-w-0">
+                  <p
+                    className={`text-xs font-extrabold text-slate-900 dark:text-white leading-snug min-w-0 ${
+                      m.title.includes('Rp ') ? 'privacy-blur' : ''
+                    }`}
+                  >
                     Misi Meong: {m.title}
                   </p>
                   <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg shrink-0 whitespace-nowrap">

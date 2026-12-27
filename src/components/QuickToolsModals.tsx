@@ -476,14 +476,16 @@ export function SplitBillModal({
   const buildWhatsAppText = () => {
     const lines = [
       `🧾 *Split Bill: ${title.trim() || 'Patungan'}*`,
-      `Total Tagihan: *${formatRupiah(calculation.grandTotal)}*`,
+      `Total Tagihan: *${formatRupiah(calculation.grandTotal, false, true)}*`,
     ];
-    if (calculation.taxFee > 0) lines.push(`Pajak/Service: ${formatRupiah(calculation.taxFee)}`);
-    if (calculation.discount > 0) lines.push(`Diskon: -${formatRupiah(calculation.discount)}`);
+    if (calculation.taxFee > 0)
+      lines.push(`Pajak/Service: ${formatRupiah(calculation.taxFee, false, true)}`);
+    if (calculation.discount > 0)
+      lines.push(`Diskon: -${formatRupiah(calculation.discount, false, true)}`);
     lines.push('');
     lines.push(`*Rincian per Orang (${splitMode === 'item' ? 'Per Item' : 'Bagi Rata'}):*`);
     calculation.shares.forEach((s) => {
-      lines.push(`• ${s.name}: *${formatRupiah(s.amount)}*`);
+      lines.push(`• ${s.name}: *${formatRupiah(s.amount, false, true)}*`);
     });
     lines.push('');
     lines.push('Makasih ya! Ditunggu transfernya 🙏');
@@ -526,7 +528,7 @@ export function SplitBillModal({
         walletId: targetWallet,
         date: getTodayYMD(),
         time: getCurrentTimeHM(),
-        notes: `Total ${formatRupiah(calculation.grandTotal)} · ${participants.length} orang (${
+        notes: `Total ${formatRupiah(calculation.grandTotal, false, true)} · ${participants.length} orang (${
           splitMode === 'item' ? 'Per Item' : 'Bagi Rata'
         })`,
       });
@@ -546,7 +548,7 @@ export function SplitBillModal({
           remainingAmount: fs.amount,
           monthlyInstallment: 0,
           dueDate: dueStr,
-          notes: `Otomatis dari Split Bill (${formatRupiah(calculation.grandTotal)})`,
+          notes: `Otomatis dari Split Bill (${formatRupiah(calculation.grandTotal, false, true)})`,
           includedInNetWorth: true,
         });
       });

@@ -27,7 +27,7 @@ import {
   FinanceBucket,
   WalletAccount,
 } from '../types/tracker';
-import { formatRupiah, toMonthKey } from '../utils/format';
+import { formatRupiah, isPrivacyModeActive, toMonthKey } from '../utils/format';
 import { parseRupiahNumber } from '../utils/statementParser';
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 
@@ -464,7 +464,7 @@ export function BucketsSection({
               {formatRupiah(Math.abs(totals.unallocated))}
             </p>
             <p className="text-[10px] text-slate-400 truncate">
-              Saldo dompet: {formatRupiah(totalWalletBalance)}
+              Saldo dompet: <span className="privacy-blur">{formatRupiah(totalWalletBalance)}</span>
             </p>
           </div>
           <div className="rounded-2xl bg-white/85 dark:bg-slate-900/75 border border-white dark:border-slate-800 p-3 flex flex-col justify-between gap-1.5">
@@ -564,7 +564,9 @@ export function BucketsSection({
                             const isPct = String(ctx.label || '').includes('(%)');
                             return isPct
                               ? ` ${ctx.label}: ${val}%`
-                              : ` ${ctx.label}: ${formatRupiah(val)}`;
+                              : ` ${ctx.label}: ${
+                                  isPrivacyModeActive() ? 'Rp ••••••' : formatRupiah(val)
+                                }`;
                           },
                         },
                       },

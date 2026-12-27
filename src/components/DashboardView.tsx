@@ -53,6 +53,7 @@ import {
   formatDateGroupLabel,
   formatRupiah,
   getMonthYearLabel,
+  isPrivacyModeActive,
   getTimeGreeting,
   getTodayYMD,
   shiftMonth,
@@ -810,7 +811,7 @@ export function DashboardView({
                 {formatRupiah(netWorth)}
               </p>
               <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                Net cashflow: {formatRupiah(cashflow, true)}
+                Net cashflow: <span className="privacy-blur">{formatRupiah(cashflow, true)}</span>
               </p>
             </button>
           </section>
@@ -977,6 +978,8 @@ export function DashboardView({
                 : hotBudgetMsg ||
                   `${maxDayName} paling ramai bulan ini (${formatRupiah(maxDayVal)}). Yuk pantau agar akhir bulan tetap lega!`;
 
+            const showDayInsight = monthExp.length > 0 && !hotBudgetMsg;
+
             return (
               <section className="rounded-3xl bg-gradient-to-r from-sky-100/90 via-white to-pink-100/90 dark:from-sky-950/50 dark:via-slate-900 dark:to-pink-950/45 border border-pink-200/80 dark:border-pink-900/40 p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3.5 md:gap-4">
                 <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -991,7 +994,15 @@ export function DashboardView({
                       Temuan Kucing Hari Ini
                     </p>
                     <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 leading-snug">
-                      {insightText}
+                      {showDayInsight ? (
+                        <>
+                          {maxDayName} paling ramai bulan ini (
+                          <span className="privacy-blur">{formatRupiah(maxDayVal)}</span>). Yuk
+                          pantau agar akhir bulan tetap lega!
+                        </>
+                      ) : (
+                        insightText
+                      )}
                     </p>
                   </div>
                 </div>
@@ -1367,6 +1378,16 @@ export function DashboardView({
                           position: 'bottom',
                           labels: { boxWidth: 10, font: { size: 11 } },
                         },
+                        tooltip: {
+                          callbacks: {
+                            label: (ctx) => {
+                              const num = Number(ctx.parsed.y) || 0;
+                              return ` ${ctx.dataset.label}: ${
+                                isPrivacyModeActive() ? 'Rp ••••••' : formatRupiah(num)
+                              }`;
+                            },
+                          },
+                        },
                       },
                       scales: {
                         y: {
@@ -1375,6 +1396,7 @@ export function DashboardView({
                           ticks: {
                             font: { size: 10 },
                             callback: (val) => {
+                              if (isPrivacyModeActive()) return '•••';
                               const num = Number(val) || 0;
                               if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}jt`;
                               if (num >= 1_000) return `${Math.round(num / 1_000)}rb`;

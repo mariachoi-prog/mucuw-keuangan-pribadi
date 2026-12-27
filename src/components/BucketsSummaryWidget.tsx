@@ -56,9 +56,14 @@ export function BucketsSummaryWidget({
               Kantong Pos Keuangan
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {buckets.length === 0
-                ? 'Bagi saldo dengan template siap pakai'
-                : `${buckets.length} pos aktif • Total ${formatRupiah(summary.totalBucketBalance)}`}
+              {buckets.length === 0 ? (
+                'Bagi saldo dengan template siap pakai'
+              ) : (
+                <>
+                  {buckets.length} pos aktif • Total{' '}
+                  <span className="privacy-blur">{formatRupiah(summary.totalBucketBalance)}</span>
+                </>
+              )}
             </p>
           </div>
         </div>

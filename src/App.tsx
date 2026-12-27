@@ -27,6 +27,7 @@ import { TransactionsView } from './components/TransactionsView';
 import { WalletDetailFlipModal } from './components/WalletDetailFlipModal';
 import { useTrackerStore } from './hooks/useTrackerStore';
 import { MainTab, TransactionItem, WalletAccount, WealthChapter } from './types/tracker';
+import { PrivacyStyle, setPrivacyFormatState } from './utils/format';
 
 export default function App() {
   const store = useTrackerStore();
@@ -58,6 +59,34 @@ export default function App() {
   const [planInitialTab, setPlanInitialTab] = useState<
     'kantong' | 'anggaran' | 'celengan' | 'utang' | 'tagihan' | 'langganan'
   >('kantong');
+  const [privacyMode, setPrivacyMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('mucuw_privacy_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [privacyStyle, setPrivacyStyle] = useState<PrivacyStyle>(() => {
+    try {
+      return window.localStorage.getItem('mucuw_privacy_style') === 'blur' ? 'blur' : 'dots';
+    } catch {
+      return 'dots';
+    }
+  });
+
+  // Ensure every formatRupiah() call rendered in this frame sees the latest privacy state
+  setPrivacyFormatState(privacyMode, privacyStyle);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('mucuw_privacy_mode', String(privacyMode));
+      window.localStorage.setItem('mucuw_privacy_style', privacyStyle);
+    } catch {
+      // ignore storage errors
+    }
+    document.documentElement.dataset.privacyBlur =
+      privacyMode && privacyStyle === 'blur' ? 'true' : 'false';
+  }, [privacyMode, privacyStyle]);
 
   useEffect(() => {
     if (!scanToast) return;
@@ -139,9 +168,11 @@ export default function App() {
         darkMode={store.root.darkMode}
         simpleMode={store.root.simpleMode}
         businessMode={store.root.businessMode}
+        privacyMode={privacyMode}
         alertCount={store.derived.alerts.length}
         onToggleDarkMode={store.toggleDarkMode}
         onToggleBusinessMode={store.toggleBusinessMode}
+        onTogglePrivacyMode={() => setPrivacyMode((prev) => !prev)}
         onSelectWorkspace={store.switchWorkspace}
         onCreateWorkspace={store.createWorkspace}
         onOpenMenu={() => setHeaderModal('menu')}
@@ -493,6 +524,10 @@ export default function App() {
         onSetSimpleMode={store.setSimpleMode}
         onSetLanguage={store.setLanguage}
         onToggleBusinessMode={store.toggleBusinessMode}
+        privacyMode={privacyMode}
+        privacyStyle={privacyStyle}
+        onTogglePrivacyMode={() => setPrivacyMode((prev) => !prev)}
+        onSetPrivacyStyle={setPrivacyStyle}
         onCreateWorkspace={store.createWorkspace}
         onSelectWorkspace={store.switchWorkspace}
         onAddCustomCategory={store.addCustomCategory}

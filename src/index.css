@@ -60,6 +60,20 @@ html.dark .glossy-card {
   font-variant-numeric: tabular-nums;
 }
 
+html[data-privacy-blur='true'] .font-num:not(.privacy-exempt),
+html[data-privacy-blur='true'] .privacy-blur {
+  filter: blur(7px);
+  user-select: none;
+  -webkit-user-select: none;
+  transition: filter 0.18s ease;
+}
+
+html[data-privacy-blur='true'] .privacy-exempt,
+html[data-privacy-blur='true'] .privacy-exempt * {
+  filter: none !important;
+  user-select: auto;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
