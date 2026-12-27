@@ -79,21 +79,7 @@ export default function App() {
   }
 
   if (!store.activeGmail) {
-    return (
-      <>
-        <GmailAuthScreen
-          firebaseConfigured={store.firebaseConfigured}
-          firebaseSource={store.firebaseSource}
-          authLoading={store.authLoading}
-          onOpenFirebaseConfig={() => setFirebaseConfigOpen(true)}
-        />
-        <FirebaseConfigModal
-          open={firebaseConfigOpen}
-          onClose={() => setFirebaseConfigOpen(false)}
-          onConfigUpdated={store.refreshFirebaseConfig}
-        />
-      </>
-    );
+    return <GmailAuthScreen authLoading={store.authLoading} />;
   }
 
   if (store.syncLoading) {
@@ -160,25 +146,25 @@ export default function App() {
         onOpenSettings={() => setHeaderModal('settings')}
       />
 
-      <main className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-24">
+      <main className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-36 sm:pb-28">
         {store.syncError && (
-          <div className="mb-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-800 dark:text-rose-200">
-            <div className="flex items-center gap-2 min-w-0">
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-              <span className="font-semibold">{store.syncError}</span>
+          <div className="mb-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-rose-800 dark:text-rose-200">
+            <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5 sm:mt-0" />
+              <span className="font-semibold break-words">{store.syncError}</span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void store.forceSyncToCloud()}
-                className="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold"
+                className="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold whitespace-nowrap"
               >
                 Sync Ulang
               </button>
               <button
                 type="button"
                 onClick={() => setFirebaseConfigOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold"
+                className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold whitespace-nowrap"
               >
                 Periksa Config
               </button>
@@ -507,7 +493,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md"
+          className="fixed bottom-36 sm:bottom-8 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md"
         >
           <div
             className={`flex items-start gap-2.5 px-4 py-3 rounded-2xl shadow-xl border backdrop-blur-md text-xs sm:text-sm font-semibold ${

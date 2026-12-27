@@ -1,16 +1,12 @@
 import {
-  AlertCircle,
   CheckCircle2,
-  Database,
   Loader2,
   Lock,
   Mail,
-  ShieldCheck,
   User,
 } from 'lucide-react';
 import { useState } from 'react';
 import {
-  FirebaseConfigSource,
   mapFirebaseAuthError,
   registerWithEmail,
   signInWithEmail,
@@ -19,10 +15,7 @@ import {
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 
 interface GmailAuthScreenProps {
-  firebaseConfigured: boolean;
-  firebaseSource: FirebaseConfigSource;
   authLoading: boolean;
-  onOpenFirebaseConfig: () => void;
 }
 
 function GoogleIcon() {
@@ -48,12 +41,7 @@ function GoogleIcon() {
   );
 }
 
-export function GmailAuthScreen({
-  firebaseConfigured,
-  firebaseSource,
-  authLoading,
-  onOpenFirebaseConfig,
-}: GmailAuthScreenProps) {
+export function GmailAuthScreen({ authLoading }: GmailAuthScreenProps) {
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [nameInput, setNameInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
@@ -63,10 +51,6 @@ export function GmailAuthScreen({
 
   const handleGoogleLogin = async () => {
     setError(null);
-    if (!firebaseConfigured) {
-      onOpenFirebaseConfig();
-      return;
-    }
     setBusy(true);
     try {
       await signInWithGooglePopup();
@@ -80,10 +64,6 @@ export function GmailAuthScreen({
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!firebaseConfigured) {
-      onOpenFirebaseConfig();
-      return;
-    }
     if (passwordInput.length < 6) {
       setError('Kata sandi minimal 6 karakter.');
       return;
@@ -148,67 +128,14 @@ export function GmailAuthScreen({
 
         {/* Panel Auth Firebase */}
         <section className="lg:col-span-7 rounded-3xl glossy-card p-6 sm:p-8 flex flex-col justify-center space-y-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1">
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-                {authMode === 'login' ? 'Masuk ke Akunmu' : 'Daftar Akun Baru'}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                Gunakan Login Google atau Email & Kata Sandi Firebase
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenFirebaseConfig}
-              className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 shrink-0"
-            >
-              <Database className="w-3.5 h-3.5 text-amber-500" />
-              <span>Config Firebase</span>
-            </button>
+          <div className="space-y-1">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
+              {authMode === 'login' ? 'Masuk ke Akunmu' : 'Daftar Akun Baru'}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Gunakan Login Google atau Email &amp; Kata Sandi Firebase
+            </p>
           </div>
-
-          {!firebaseConfigured ? (
-            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 space-y-2.5">
-              <div className="flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div className="text-xs text-amber-900 dark:text-amber-200 space-y-1">
-                  <p className="font-bold">Konfigurasi Firebase belum terpasang</p>
-                  <p>
-                    Isi environment variable <code>VITE_FIREBASE_*</code> di Vercel atau tempel langsung objek <code>firebaseConfig</code> proyek Firebase Anda.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenFirebaseConfig}
-                className="w-full min-h-[42px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
-              >
-                Tempel firebaseConfig Sekarang
-              </button>
-            </div>
-          ) : (
-            <div className="px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  Terhubung ke Firebase (
-                  {firebaseSource === 'env'
-                    ? 'Environment Vercel'
-                    : firebaseSource === 'default'
-                      ? 'mucuw-keuangan-pribadi'
-                      : 'Config Manual'}
-                  )
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={onOpenFirebaseConfig}
-                className="underline hover:opacity-80"
-              >
-                Ubah
-              </button>
-            </div>
-          )}
 
           {/* Sign in with Google (signInWithPopup) */}
           <button

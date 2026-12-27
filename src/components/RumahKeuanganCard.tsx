@@ -381,11 +381,11 @@ export function RumahKeuanganCard({
                 <Flame className="w-4 h-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <p className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug min-w-0">
                     Misi Meong: {m.title}
                   </p>
-                  <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg shrink-0">
+                  <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg shrink-0 whitespace-nowrap">
                     {m.pts}
                   </span>
                 </div>
@@ -398,8 +398,8 @@ export function RumahKeuanganCard({
 
       {/* Simulator "Coba Renovasi" (What-If Sliders) */}
       <div className="glossy-card rounded-3xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="min-w-0 flex-1">
             <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-2">
               <SlidersHorizontal className="w-4 h-4 text-sky-500" />
               Simulator &ldquo;Coba Renovasi&rdquo;

@@ -238,7 +238,7 @@ export function BottomNav({
         }}
         aria-label="Tanya AI Keuangan"
         title="Tanya AI Keuangan"
-        className="fixed bottom-20 left-4 sm:left-8 z-30 h-13 px-2 sm:px-3.5 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-2 border-pink-300 dark:border-pink-700 hover:border-sky-400 shadow-lg shadow-pink-200/40 dark:shadow-none active:scale-95 flex items-center gap-2 transition-all cursor-pointer"
+        className="fixed bottom-20 left-3 sm:left-8 z-30 h-12 w-12 sm:w-auto sm:px-3.5 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-2 border-pink-300 dark:border-pink-700 hover:border-sky-400 shadow-lg shadow-pink-200/40 dark:shadow-none active:scale-95 flex items-center justify-center gap-2 transition-all cursor-pointer"
       >
         <KawaiiCatMascot
           variant="coach"

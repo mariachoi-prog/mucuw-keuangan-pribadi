@@ -231,19 +231,19 @@ export function HealthView({
   return (
     <div className="space-y-5 pb-4">
       {/* Header Report dengan Maskot Kucing Gemas */}
-      <section className="rounded-3xl bg-gradient-to-r from-sky-100/90 via-white/95 to-pink-100/90 dark:from-sky-950/60 dark:via-slate-900 dark:to-pink-950/50 border border-pink-200/70 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3.5 min-w-0">
+      <section className="rounded-3xl bg-gradient-to-r from-sky-100/90 via-white/95 to-pink-100/90 dark:from-sky-950/60 dark:via-slate-900 dark:to-pink-950/50 border border-pink-200/70 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
           <KawaiiCatMascot
             variant="laptop"
             alt="Maskot kucing gemas mengetik laporan keuangan"
-            className="w-16 h-16 rounded-2xl shrink-0"
+            className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl shrink-0"
           />
-          <div className="min-w-0">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-pink-600 dark:text-pink-300">
-              <PawPrintIcon className="w-3.5 h-3.5" />
+          <div className="flex-1 min-w-0">
+            <div className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-pink-600 dark:text-pink-300">
+              <PawPrintIcon className="w-3.5 h-3.5 shrink-0" />
               <span>{simpleMode ? 'Report Singkat' : 'Laporan & Kesehatan Finansial'}</span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap ${
                   simpleMode
                     ? 'bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200'
                     : 'bg-gradient-to-r from-sky-500 to-pink-500 text-white'
@@ -252,12 +252,12 @@ export function HealthView({
                 {simpleMode ? 'SIMPLE' : 'PRO ✨'}
               </span>
             </div>
-            <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">
+            <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-tight mt-0.5">
               {simpleMode
                 ? `Report Singkat ${selectedWallet ? `· ${selectedWallet.name}` : 'Arus Kas'}`
                 : `Report Keuangan ${selectedWallet ? `· ${selectedWallet.name}` : 'Lengkap'}`}
             </h1>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug mt-0.5">
               {simpleMode
                 ? 'Ringkasan arus kas bulan ini, saldo semua dompet, & AI summary singkat'
                 : 'Pantau skor kesehatan finansial & distribusi saldo semua dompet secara real-time'}
@@ -269,9 +269,9 @@ export function HealthView({
             <button
               type="button"
               onClick={onOpenAiAssistant}
-              className="min-h-[40px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-pink-500/20 shrink-0"
+              className="w-full sm:w-auto min-h-[40px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-md shadow-pink-500/20 shrink-0 whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5 text-white" />
+              <Sparkles className="w-3.5 h-3.5 text-white shrink-0" />
               <span>Tanya AI Keuangan</span>
             </button>
           )
@@ -279,9 +279,9 @@ export function HealthView({
           <button
             type="button"
             onClick={() => onNavigateTab('profil', 'rekening')}
-            className="min-h-[40px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-pink-500/20 shrink-0"
+            className="w-full sm:w-auto min-h-[40px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-md shadow-pink-500/20 shrink-0 whitespace-nowrap"
           >
-            <PawPrintIcon className="w-3.5 h-3.5 text-white" />
+            <PawPrintIcon className="w-3.5 h-3.5 text-white shrink-0" />
             <span>Kelola Rekening</span>
           </button>
         )}
@@ -290,8 +290,8 @@ export function HealthView({
       {/* Filter Dompet Lengkap di Report (Tanpa Batas) */}
       {workspace.wallets.length > 0 && (
         <section className="rounded-3xl glossy-card p-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 min-w-0">
               <Wallet className="w-4 h-4 text-sky-500" />
               <span>Filter Dompet di Report ({workspace.wallets.length} dompet)</span>
             </span>
@@ -639,12 +639,12 @@ export function HealthView({
       {/* Distribusi Saldo Semua Dompet (Tampil Lengkap Tanpa Batas di Simple & Pro) */}
       {workspace.wallets.length > 0 && (
         <section className="rounded-3xl glossy-card p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
-              <PawPrintIcon className="w-4 h-4 text-pink-500" />
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white inline-flex items-center gap-2 min-w-0">
+              <PawPrintIcon className="w-4 h-4 text-pink-500 shrink-0" />
               <span>Distribusi Saldo Semua Dompet ({workspace.wallets.length})</span>
             </h2>
-            <span className="text-xs font-bold font-num text-sky-700 dark:text-sky-300">
+            <span className="text-xs font-bold font-num text-sky-700 dark:text-sky-300 whitespace-nowrap shrink-0">
               Total {formatRupiah(totalWalletBalance)}
             </span>
           </div>

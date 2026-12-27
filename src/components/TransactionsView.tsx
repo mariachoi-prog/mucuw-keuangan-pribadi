@@ -157,19 +157,19 @@ export function TransactionsView({
   return (
     <div className="space-y-4 pb-4">
       {/* Header Transaksi dengan Maskot Kucing Gemas */}
-      <section className="rounded-3xl bg-gradient-to-r from-sky-100/90 via-white/95 to-pink-100/90 dark:from-sky-950/60 dark:via-slate-900 dark:to-pink-950/50 border border-pink-200/70 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3.5 min-w-0">
+      <section className="rounded-3xl bg-gradient-to-r from-sky-100/90 via-white/95 to-pink-100/90 dark:from-sky-950/60 dark:via-slate-900 dark:to-pink-950/50 border border-pink-200/70 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           <KawaiiCatMascot
             variant="laptop"
             alt="Maskot kucing gemas mencatat transaksi"
-            className="w-16 h-16 rounded-2xl shrink-0"
+            className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl shrink-0"
           />
-          <div className="min-w-0">
+          <div className="flex-1 min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-pink-600 dark:text-pink-300">
-              <PawPrintIcon className="w-3.5 h-3.5" />
+              <PawPrintIcon className="w-3.5 h-3.5 shrink-0" />
               <span>{simpleMode ? 'Catatan Harian Ringkas' : 'Buku Kas & Mutasi'}</span>
             </div>
-            <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">
+            <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-tight">
               Catatan Transaksi
             </h1>
             <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
@@ -180,9 +180,9 @@ export function TransactionsView({
         <button
           type="button"
           onClick={() => onOpenNewTx({ type: 'expense' })}
-          className="min-h-[42px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-md shadow-pink-500/20 shrink-0"
+          className="w-full sm:w-auto min-h-[42px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-md shadow-pink-500/20 shrink-0 whitespace-nowrap"
         >
-          <PawPrintIcon className="w-3.5 h-3.5 text-white" />
+          <PawPrintIcon className="w-3.5 h-3.5 text-white shrink-0" />
           <span>Catat Baru</span>
         </button>
       </section>
@@ -570,7 +570,7 @@ export function TransactionsView({
                       className="w-full px-4 py-3 text-left hover:bg-sky-50/40 dark:hover:bg-slate-800/50 transition-colors space-y-2"
                     >
                       <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                           <span
                             className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
                               tx.type === 'transfer'
@@ -584,7 +584,7 @@ export function TransactionsView({
                               className="w-4 h-4"
                             />
                           </span>
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                               {tx.title}
                             </p>
@@ -601,7 +601,7 @@ export function TransactionsView({
                           </div>
                         </div>
                         <span
-                          className={`text-sm font-bold font-num shrink-0 ${
+                          className={`text-sm font-bold font-num shrink-0 whitespace-nowrap ${
                             tx.type === 'income'
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : tx.type === 'transfer'

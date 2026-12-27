@@ -80,16 +80,16 @@ export function DailyAllowanceCard({
 
   if (pacing.totalBudget <= 0) {
     return (
-      <div className="glossy-card rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="glossy-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
           <div className="w-10 h-10 rounded-2xl bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
             <CalendarCheck2 className="w-5 h-5" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
               Jatah Hari Ini
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
               Atur anggaran bulanan agar jatah belanja harian dihitung otomatis dari sisa hari bulan ini.
             </p>
           </div>
@@ -98,7 +98,7 @@ export function DailyAllowanceCard({
           <button
             type="button"
             onClick={onManageBudget}
-            className="min-h-[40px] px-4 rounded-xl bg-gradient-to-r from-sky-500 to-pink-500 text-white text-xs font-bold cursor-pointer shrink-0"
+            className="w-full sm:w-auto min-h-[40px] px-4 rounded-xl bg-gradient-to-r from-sky-500 to-pink-500 text-white text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap"
           >
             Atur Anggaran
           </button>
@@ -111,7 +111,7 @@ export function DailyAllowanceCard({
 
   return (
     <div className="glossy-card rounded-2xl p-4 sm:p-5 space-y-3.5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-sky-700 dark:text-sky-300">
             <CalendarCheck2 className="w-4 h-4" />

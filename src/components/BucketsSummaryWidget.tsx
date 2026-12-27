@@ -65,7 +65,7 @@ export function BucketsSummaryWidget({
         <button
           type="button"
           onClick={onOpenBucketsTab}
-          className="text-xs font-bold text-pink-600 dark:text-pink-400 hover:underline inline-flex items-center gap-1 shrink-0 cursor-pointer"
+          className="text-xs font-bold text-pink-600 dark:text-pink-400 hover:underline inline-flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
         >
           <span>{buckets.length === 0 ? 'Atur' : 'Kelola'}</span>
           <ArrowRight className="w-3.5 h-3.5" />

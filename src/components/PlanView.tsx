@@ -414,7 +414,7 @@ export function PlanView({
                       key={b.id}
                       className="p-3.5 rounded-2xl bg-white/95 dark:bg-slate-900/90 border border-blue-100 dark:border-slate-800 space-y-2.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white min-w-0">
                           <span
                             className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
@@ -582,8 +582,8 @@ export function PlanView({
                       />
                     </div>
 
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold font-num text-slate-700 dark:text-slate-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold font-num text-slate-700 dark:text-slate-200 min-w-0">
                         {formatRupiah(goal.currentAmount)} / {formatRupiah(goal.targetAmount)}
                       </span>
                       <button
@@ -592,7 +592,7 @@ export function PlanView({
                           setTopUpTarget(goal);
                           setTopUpWalletId(workspace.wallets[0]?.id || '');
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-200 text-xs font-bold hover:bg-purple-200 dark:hover:bg-purple-900/70"
+                        className="px-3 py-1.5 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-200 text-xs font-bold hover:bg-purple-200 dark:hover:bg-purple-900/70 whitespace-nowrap shrink-0"
                       >
                         + Nabung
                       </button>
@@ -813,17 +813,17 @@ export function PlanView({
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-                    <span className="text-sm font-bold font-num text-emerald-600 dark:text-emerald-400">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <span className="text-sm font-bold font-num text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                       +{formatRupiah(rule.amount)}
                     </span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => onRunAutoDepositNow(rule.id)}
-                        className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1 hover:bg-emerald-100"
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1 hover:bg-emerald-100 whitespace-nowrap"
                       >
-                        <Play className="w-3 h-3" />
+                        <Play className="w-3 h-3 shrink-0" />
                         <span>Cairkan Sekarang</span>
                       </button>
                       <button

@@ -492,7 +492,7 @@ export function ProfileWealthView({
                 return (
                   <div
                     key={step.id}
-                    className={`relative p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${indentClass} ${
+                    className={`relative p-3.5 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${indentClass} ${
                       isCurrent
                         ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-300 dark:border-blue-800'
                         : step.done
@@ -500,7 +500,7 @@ export function ProfileWealthView({
                           : 'bg-slate-50/70 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       {isCurrent ? (
                         <KawaiiCatMascot
                           variant="coach"
@@ -520,12 +520,12 @@ export function ProfileWealthView({
                           {step.done ? <CheckCircle2 className="w-4 h-4" /> : step.num}
                         </button>
                       )}
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                           Langkah {step.num}
                           {isCurrent ? ' · Posisi Saat Ini' : ''}
                         </p>
-                        <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                        <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
                           {step.title}
                         </p>
                       </div>
@@ -539,7 +539,7 @@ export function ProfileWealthView({
                         else if (step.id === 'step_3') onSelectChapter('utang');
                         else onToggleRoadmapStep(step.id);
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0 hover:bg-slate-50"
+                      className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0 hover:bg-slate-50 whitespace-nowrap"
                     >
                       {step.done ? 'Beres' : 'Lakukan'}
                     </button>
@@ -649,16 +649,16 @@ export function ProfileWealthView({
                 ) : (
                   <div className="divide-y divide-slate-100 dark:divide-slate-800">
                     {workspace.walletHistory.slice(0, 12).map((h) => (
-                      <div key={h.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                        <div>
-                          <p className="font-semibold text-slate-800 dark:text-slate-200">
+                      <div key={h.id} className="py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-slate-800 dark:text-slate-200 break-words">
                             {h.walletName} · {h.note}
                           </p>
                           <p className="text-[11px] text-slate-500">
                             {new Date(h.timestamp).toLocaleString('id-ID')}
                           </p>
                         </div>
-                        <span className="font-semibold font-num text-slate-700 dark:text-slate-200 shrink-0">
+                        <span className="font-semibold font-num text-slate-700 dark:text-slate-200 shrink-0 whitespace-nowrap">
                           {formatRupiah(h.previousBalance)} → {formatRupiah(h.newBalance)}
                         </span>
                       </div>
@@ -715,7 +715,7 @@ export function ProfileWealthView({
               return (
                 <div className="space-y-4">
                   {/* Filter & Sort Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {bankFilters.map((f) => (
                         <button
@@ -1019,29 +1019,29 @@ export function ProfileWealthView({
               {workspace.physicalAssets.map((a) => (
                 <div
                   key={a.id}
-                  className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-center justify-between gap-3"
+                  className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 capitalize">
                       {a.kind}
                     </p>
-                    <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
                       {a.name}
                     </p>
                     {a.notes && (
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
                         {a.notes}
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-sm font-bold font-num text-slate-900 dark:text-white">
+                  <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                    <span className="text-sm font-bold font-num text-slate-900 dark:text-white whitespace-nowrap">
                       {formatRupiah(a.estimatedValue)}
                     </span>
                     <button
                       type="button"
                       onClick={() => onDeletePhysicalAsset(a.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-500"
+                      className="p-1.5 text-slate-400 hover:text-rose-500 shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
