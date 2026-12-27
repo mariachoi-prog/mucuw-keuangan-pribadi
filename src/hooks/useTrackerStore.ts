@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createDefaultWidgetSettings,
   createEmptyWorkspace,
+  BucketTemplatePreset,
   DEFAULT_CATEGORIES,
   STARTER_COMMUNITY_POSTS,
   STARTER_FEATURE_REQUESTS,
@@ -27,6 +28,7 @@ import {
   CreditCardActionKind,
   DebtRecord,
   FeatureVoteItem,
+  FinanceBucket,
   GmailAccountProfile,
   HouseholdMember,
   InvestmentHolding,
@@ -73,6 +75,7 @@ function normalizeWorkspace(
     transactions: Array.isArray(ws.transactions) ? ws.transactions : [],
     budgets: Array.isArray(ws.budgets) ? ws.budgets : [],
     goals: Array.isArray(ws.goals) ? ws.goals : [],
+    buckets: Array.isArray(ws.buckets) ? ws.buckets : [],
     autoDeposits: Array.isArray(ws.autoDeposits) ? ws.autoDeposits : [],
     subscriptions: Array.isArray(ws.subscriptions) ? ws.subscriptions : [],
     scheduledTransfers: Array.isArray(ws.scheduledTransfers) ? ws.scheduledTransfers : [],
@@ -247,6 +250,7 @@ function hydrateRootFromSections(
   const profile = sections.profileSettings;
   const walletsDoc = sections.wallets;
   const txDoc = sections.transactions;
+  const bucketsDoc = sections.buckets;
   const catDoc = sections.categories;
   const widgetDoc = sections.widgetSettings;
   const wsMetaList = sections.workspaces?.list;
@@ -263,6 +267,7 @@ function hydrateRootFromSections(
               walletHistory: walletsDoc?.historyByWorkspace?.[id] || [],
               walletEditLocked: Boolean(walletsDoc?.lockByWorkspace?.[id]),
               transactions: txDoc?.byWorkspace?.[id] || [],
+              buckets: bucketsDoc?.byWorkspace?.[id] || [],
             },
             id,
             name,
@@ -275,6 +280,7 @@ function hydrateRootFromSections(
               walletHistory: walletsDoc?.historyByWorkspace?.ws_personal || [],
               walletEditLocked: Boolean(walletsDoc?.lockByWorkspace?.ws_personal),
               transactions: txDoc?.byWorkspace?.ws_personal || [],
+              buckets: bucketsDoc?.byWorkspace?.ws_personal || [],
             },
             'ws_personal',
             'Keuangan Pribadi',
@@ -349,6 +355,17 @@ function serializeSections(
     };
   }
 
+  if (dirty.includes('buckets')) {
+    const byWorkspace: Record<string, FinanceBucket[]> = {};
+    nextRoot.workspaces.forEach((ws) => {
+      byWorkspace[ws.id] = ws.buckets;
+    });
+    payload.buckets = {
+      byWorkspace,
+      updatedAt: now,
+    };
+  }
+
   if (dirty.includes('categories')) {
     payload.categories = {
       customCategories: nextRoot.customCategories,
@@ -366,8 +383,14 @@ function serializeSections(
   if (dirty.includes('workspaces')) {
     payload.workspaces = {
       list: nextRoot.workspaces.map(
-        ({ wallets: _w, walletHistory: _wh, walletEditLocked: _wl, transactions: _tx, ...meta }) =>
-          meta,
+        ({
+          wallets: _w,
+          walletHistory: _wh,
+          walletEditLocked: _wl,
+          transactions: _tx,
+          buckets: _bk,
+          ...meta
+        }) => meta,
       ),
       updatedAt: now,
     };
@@ -702,6 +725,7 @@ export function useTrackerStore() {
         'profileSettings',
         'wallets',
         'transactions',
+        'buckets',
         'categories',
         'widgetSettings',
         'workspaces',
@@ -1197,6 +1221,293 @@ export function useTrackerStore() {
   const deleteGoal = useCallback(
     (goalId: string) => {
       updateActiveWorkspace((ws) => ({ ...ws, goals: ws.goals.filter((g) => g.id !== goalId) }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  // Finance Buckets (Kantong / Pos Keuangan -> synced to users/{uid}/buckets)
+  const addBucket = useCallback(
+    (input: Omit<FinanceBucket, 'id' | 'createdAt' | 'updatedAt'>) => {
+      const now = new Date().toISOString();
+      const created: FinanceBucket = {
+        ...input,
+        id: `bkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        balance: Math.max(0, Math.round(Number(input.balance) || 0)),
+        targetAmount:
+          input.targetAmount && input.targetAmount > 0
+            ? Math.round(input.targetAmount)
+            : undefined,
+        allocationPct:
+          typeof input.allocationPct === 'number' && input.allocationPct >= 0
+            ? Math.min(100, Math.round(input.allocationPct * 10) / 10)
+            : undefined,
+        createdAt: now,
+        updatedAt: now,
+      };
+      updateActiveWorkspace(
+        (ws) => ({
+          ...ws,
+          buckets: [...ws.buckets, created],
+        }),
+        ['buckets'],
+      );
+      return created;
+    },
+    [updateActiveWorkspace],
+  );
+
+  const addBucketsFromTemplates = useCallback(
+    (presets: BucketTemplatePreset[]): number => {
+      if (!presets.length) return 0;
+      const now = new Date().toISOString();
+      let addedCount = 0;
+      updateActiveWorkspace(
+        (ws) => {
+          const existingNames = new Set(ws.buckets.map((b) => b.name.trim().toLowerCase()));
+          const nextToAdd: FinanceBucket[] = [];
+          presets.forEach((p, idx) => {
+            if (existingNames.has(p.name.trim().toLowerCase())) return;
+            existingNames.add(p.name.trim().toLowerCase());
+            nextToAdd.push({
+              id: `bkt_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+              name: p.name,
+              emoji: p.emoji,
+              group: p.group,
+              balance: 0,
+              allocationPct: p.defaultPct > 0 ? p.defaultPct : undefined,
+              accent: p.accent,
+              notes: p.description,
+              createdAt: now,
+              updatedAt: now,
+            });
+          });
+          addedCount = nextToAdd.length;
+          if (nextToAdd.length === 0) return ws;
+          return {
+            ...ws,
+            buckets: [...ws.buckets, ...nextToAdd],
+          };
+        },
+        ['buckets'],
+      );
+      return addedCount;
+    },
+    [updateActiveWorkspace],
+  );
+
+  const updateBucket = useCallback(
+    (bucketId: string, patch: Partial<Omit<FinanceBucket, 'id' | 'createdAt'>>) => {
+      const now = new Date().toISOString();
+      updateActiveWorkspace(
+        (ws) => ({
+          ...ws,
+          buckets: ws.buckets.map((b) =>
+            b.id === bucketId
+              ? {
+                  ...b,
+                  ...patch,
+                  balance:
+                    typeof patch.balance === 'number'
+                      ? Math.max(0, Math.round(patch.balance))
+                      : b.balance,
+                  targetAmount:
+                    'targetAmount' in patch
+                      ? patch.targetAmount && patch.targetAmount > 0
+                        ? Math.round(patch.targetAmount)
+                        : undefined
+                      : b.targetAmount,
+                  allocationPct:
+                    'allocationPct' in patch
+                      ? typeof patch.allocationPct === 'number' && patch.allocationPct > 0
+                        ? Math.min(100, Math.round(patch.allocationPct * 10) / 10)
+                        : undefined
+                      : b.allocationPct,
+                  updatedAt: now,
+                }
+              : b,
+          ),
+        }),
+        ['buckets'],
+      );
+    },
+    [updateActiveWorkspace],
+  );
+
+  const deleteBucket = useCallback(
+    (bucketId: string) => {
+      updateActiveWorkspace(
+        (ws) => ({
+          ...ws,
+          buckets: ws.buckets.filter((b) => b.id !== bucketId),
+        }),
+        ['buckets'],
+      );
+    },
+    [updateActiveWorkspace],
+  );
+
+  const depositToBucket = useCallback(
+    (
+      bucketId: string,
+      amount: number,
+      options?: { recordAsIncome?: boolean; walletId?: string; note?: string },
+    ) => {
+      const cleanAmount = Math.round(Number(amount) || 0);
+      if (cleanAmount <= 0) return;
+      const now = new Date().toISOString();
+      const dirty: FirestoreSectionName[] = options?.recordAsIncome && options?.walletId
+        ? ['buckets', 'wallets', 'transactions']
+        : ['buckets'];
+      updateActiveWorkspace(
+        (ws) => {
+          const target = ws.buckets.find((b) => b.id === bucketId);
+          if (!target) return ws;
+          let nextWallets = ws.wallets;
+          let nextTxs = ws.transactions;
+          if (options?.recordAsIncome && options?.walletId) {
+            const tx: TransactionItem = {
+              id: `tx_bkt_in_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+              type: 'income',
+              amount: cleanAmount,
+              title: `Isi Kantong: ${target.name}`,
+              categoryId: 'cat_salary',
+              walletId: options.walletId,
+              date: getTodayYMD(),
+              time: getCurrentTimeHM(),
+              notes: options.note?.trim() || `Dana masuk langsung ke kantong ${target.name}`,
+            };
+            nextWallets = applyTxToWallets(nextWallets, tx, 1);
+            nextTxs = [tx, ...nextTxs];
+          }
+          return {
+            ...ws,
+            wallets: nextWallets,
+            transactions: nextTxs,
+            buckets: ws.buckets.map((b) =>
+              b.id === bucketId ? { ...b, balance: b.balance + cleanAmount, updatedAt: now } : b,
+            ),
+          };
+        },
+        dirty,
+      );
+    },
+    [updateActiveWorkspace],
+  );
+
+  const withdrawFromBucket = useCallback(
+    (
+      bucketId: string,
+      amount: number,
+      options?: { recordAsExpense?: boolean; walletId?: string; categoryId?: string; note?: string },
+    ) => {
+      const cleanAmount = Math.round(Number(amount) || 0);
+      if (cleanAmount <= 0) return;
+      const now = new Date().toISOString();
+      const dirty: FirestoreSectionName[] = options?.recordAsExpense && options?.walletId
+        ? ['buckets', 'wallets', 'transactions']
+        : ['buckets'];
+      updateActiveWorkspace(
+        (ws) => {
+          const target = ws.buckets.find((b) => b.id === bucketId);
+          if (!target) return ws;
+          const actualWithdraw = Math.min(target.balance, cleanAmount);
+          if (actualWithdraw <= 0) return ws;
+          let nextWallets = ws.wallets;
+          let nextTxs = ws.transactions;
+          if (options?.recordAsExpense && options?.walletId) {
+            const tx: TransactionItem = {
+              id: `tx_bkt_out_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+              type: 'expense',
+              amount: actualWithdraw,
+              title: `Tarik dari ${target.name}`,
+              categoryId: options.categoryId || 'cat_shopping',
+              walletId: options.walletId,
+              date: getTodayYMD(),
+              time: getCurrentTimeHM(),
+              notes: options.note?.trim() || `Penggunaan dana dari kantong ${target.name}`,
+            };
+            nextWallets = applyTxToWallets(nextWallets, tx, 1);
+            nextTxs = [tx, ...nextTxs];
+          }
+          return {
+            ...ws,
+            wallets: nextWallets,
+            transactions: nextTxs,
+            buckets: ws.buckets.map((b) =>
+              b.id === bucketId
+                ? { ...b, balance: Math.max(0, b.balance - actualWithdraw), updatedAt: now }
+                : b,
+            ),
+          };
+        },
+        dirty,
+      );
+    },
+    [updateActiveWorkspace],
+  );
+
+  const allocateIncomeToBuckets = useCallback(
+    (
+      totalAmount: number,
+      options?: { recordAsIncome?: boolean; walletId?: string; title?: string },
+    ): number => {
+      const cleanTotal = Math.round(Number(totalAmount) || 0);
+      if (cleanTotal <= 0) return 0;
+      const now = new Date().toISOString();
+      let allocatedBuckets = 0;
+      const dirty: FirestoreSectionName[] =
+        options?.recordAsIncome && options?.walletId
+          ? ['buckets', 'wallets', 'transactions']
+          : ['buckets'];
+
+      updateActiveWorkspace(
+        (ws) => {
+          const activeWithPct = ws.buckets.filter(
+            (b) => typeof b.allocationPct === 'number' && b.allocationPct > 0,
+          );
+          if (activeWithPct.length === 0) return ws;
+          allocatedBuckets = activeWithPct.length;
+
+          const totalPct = activeWithPct.reduce((s, b) => s + (b.allocationPct || 0), 0);
+          const scaleFactor = totalPct > 100 ? 100 / totalPct : 1;
+
+          let nextWallets = ws.wallets;
+          let nextTxs = ws.transactions;
+          if (options?.recordAsIncome && options?.walletId) {
+            const tx: TransactionItem = {
+              id: `tx_alloc_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+              type: 'income',
+              amount: cleanTotal,
+              title: options.title?.trim() || 'Pemasukan (Dibagi Otomatis ke Kantong)',
+              categoryId: 'cat_salary',
+              walletId: options.walletId,
+              date: getTodayYMD(),
+              time: getCurrentTimeHM(),
+              notes: `Dibagi otomatis ke ${activeWithPct.length} kantong sesuai persentase alokasi`,
+            };
+            nextWallets = applyTxToWallets(nextWallets, tx, 1);
+            nextTxs = [tx, ...nextTxs];
+          }
+
+          return {
+            ...ws,
+            wallets: nextWallets,
+            transactions: nextTxs,
+            buckets: ws.buckets.map((b) => {
+              if (!b.allocationPct || b.allocationPct <= 0) return b;
+              const share = Math.round((cleanTotal * (b.allocationPct * scaleFactor)) / 100);
+              if (share <= 0) return b;
+              return {
+                ...b,
+                balance: b.balance + share,
+                updatedAt: now,
+              };
+            }),
+          };
+        },
+        dirty,
+      );
+      return allocatedBuckets;
     },
     [updateActiveWorkspace],
   );
@@ -2097,6 +2408,7 @@ export function useTrackerStore() {
             'profileSettings',
             'wallets',
             'transactions',
+            'buckets',
             'categories',
             'widgetSettings',
             'workspaces',
@@ -2171,7 +2483,7 @@ export function useTrackerStore() {
   const resetActiveWorkspace = useCallback(() => {
     updateActiveWorkspace(
       (ws) => createEmptyWorkspace(ws.id, ws.name),
-      ['wallets', 'transactions', 'workspaces'],
+      ['wallets', 'transactions', 'buckets', 'workspaces'],
     );
   }, [updateActiveWorkspace]);
 
@@ -2289,8 +2601,18 @@ export function useTrackerStore() {
       }
     });
 
+    const totalBucketBalance = (workspace.buckets || []).reduce((sum, b) => sum + b.balance, 0);
+    const totalBucketAllocationPct =
+      Math.round(
+        (workspace.buckets || []).reduce((sum, b) => sum + (b.allocationPct || 0), 0) * 10,
+      ) / 10;
+    const unallocatedWalletBalance = totalWalletBalance - totalBucketBalance;
+
     return {
       totalWalletBalance,
+      totalBucketBalance,
+      totalBucketAllocationPct,
+      unallocatedWalletBalance,
       totalInvestmentValue,
       totalPhysicalAssets,
       totalCreditCardDebt,
@@ -2353,6 +2675,13 @@ export function useTrackerStore() {
     addGoal,
     topUpGoal,
     deleteGoal,
+    addBucket,
+    addBucketsFromTemplates,
+    updateBucket,
+    deleteBucket,
+    depositToBucket,
+    withdrawFromBucket,
+    allocateIncomeToBuckets,
     addAutoDeposit,
     toggleAutoDeposit,
     deleteAutoDeposit,

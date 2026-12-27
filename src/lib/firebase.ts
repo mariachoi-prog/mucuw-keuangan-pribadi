@@ -29,6 +29,7 @@ import {
 import { createDefaultWidgetSettings, createEmptyWorkspace } from '../data/defaults';
 import {
   CategoryItem,
+  FinanceBucket,
   TransactionItem,
   WalletAccount,
   WalletHistoryEntry,
@@ -345,6 +346,7 @@ export type FirestoreSectionName =
   | 'profileSettings'
   | 'wallets'
   | 'transactions'
+  | 'buckets'
   | 'categories'
   | 'widgetSettings'
   | 'workspaces';
@@ -371,6 +373,11 @@ export interface TransactionsSectionDoc {
   updatedAt: string;
 }
 
+export interface BucketsSectionDoc {
+  byWorkspace: Record<string, FinanceBucket[]>;
+  updatedAt: string;
+}
+
 export interface CategoriesSectionDoc {
   customCategories: CategoryItem[];
   updatedAt: string;
@@ -379,7 +386,10 @@ export interface CategoriesSectionDoc {
 export type WidgetSettingsDoc = WidgetSettings;
 
 export interface WorkspacesMetaDoc {
-  list: Omit<WorkspaceData, 'wallets' | 'walletHistory' | 'walletEditLocked' | 'transactions'>[];
+  list: Omit<
+    WorkspaceData,
+    'wallets' | 'walletHistory' | 'walletEditLocked' | 'transactions' | 'buckets'
+  >[];
   updatedAt: string;
 }
 
@@ -387,6 +397,7 @@ export interface UserFirestoreSections {
   profileSettings?: ProfileSettingsDoc;
   wallets?: WalletsSectionDoc;
   transactions?: TransactionsSectionDoc;
+  buckets?: BucketsSectionDoc;
   categories?: CategoriesSectionDoc;
   widgetSettings?: WidgetSettingsDoc;
   workspaces?: WorkspacesMetaDoc;
@@ -398,7 +409,7 @@ export function buildCleanSlateSections(displayName: string): Required<UserFires
   baseWs.householdMembers = [{ id: 'mem_owner', name: displayName || 'Kamu', role: 'Pemilik' }];
   baseWs.activeMemberName = displayName || 'Kamu';
 
-  const { wallets, walletHistory, walletEditLocked, transactions, ...wsMeta } = baseWs;
+  const { wallets, walletHistory, walletEditLocked, transactions, buckets, ...wsMeta } = baseWs;
 
   return {
     profileSettings: {
@@ -418,6 +429,10 @@ export function buildCleanSlateSections(displayName: string): Required<UserFires
     },
     transactions: {
       byWorkspace: { ws_personal: transactions },
+      updatedAt: now,
+    },
+    buckets: {
+      byWorkspace: { ws_personal: buckets },
       updatedAt: now,
     },
     categories: {
@@ -462,6 +477,7 @@ export interface FirestoreRawSources {
   sectionsDocs: Record<string, Record<string, unknown>>;
   walletsDocs: Record<string, Record<string, unknown>>;
   transactionsDocs: Record<string, Record<string, unknown>>;
+  bucketsDocs: Record<string, Record<string, unknown>>;
   categoriesDocs: Record<string, Record<string, unknown>>;
   settingsDocs: Record<string, Record<string, unknown>>;
 }
@@ -536,6 +552,24 @@ function buildTransactionsFromCollection(
   };
 }
 
+function buildBucketsFromCollection(
+  bucketDocs: Record<string, Record<string, unknown>>,
+): BucketsSectionDoc | undefined {
+  if (bucketDocs.data && typeof bucketDocs.data === 'object') {
+    return bucketDocs.data as unknown as BucketsSectionDoc;
+  }
+  const individualEntries = Object.entries(bucketDocs).filter(([id]) => id !== 'data');
+  if (individualEntries.length === 0) return undefined;
+  const buckets = individualEntries.map(([id, data]) => ({
+    ...(data as unknown as FinanceBucket),
+    id: (data.id as string) || id,
+  }));
+  return {
+    byWorkspace: { ws_personal: buckets },
+    updatedAt: new Date(0).toISOString(),
+  };
+}
+
 export function extractSectionsFromSources(sources: FirestoreRawSources): UserFirestoreSections {
   const userDoc = sources.userDoc || {};
   const sec = sources.sectionsDocs;
@@ -564,6 +598,12 @@ export function extractSectionsFromSources(sources: FirestoreRawSources): UserFi
     userDoc.transactions as TransactionsSectionDoc | undefined,
   );
 
+  const buckets = pickNewestSection<BucketsSectionDoc>(
+    sec.buckets,
+    buildBucketsFromCollection(sources.bucketsDocs),
+    userDoc.buckets as BucketsSectionDoc | undefined,
+  );
+
   const categories = pickNewestSection<CategoriesSectionDoc>(
     sec.categories,
     sources.categoriesDocs.data,
@@ -586,6 +626,7 @@ export function extractSectionsFromSources(sources: FirestoreRawSources): UserFi
     ...(profileSettings ? { profileSettings } : {}),
     ...(wallets ? { wallets } : {}),
     ...(transactions ? { transactions } : {}),
+    ...(buckets ? { buckets } : {}),
     ...(categories ? { categories } : {}),
     ...(widgetSettings ? { widgetSettings } : {}),
     ...(workspaces ? { workspaces } : {}),
@@ -640,23 +681,27 @@ export async function ensureCleanSlateUserDocs(user: User): Promise<{
   const sectionsCol = collection(db, 'users', user.uid, 'sections');
   const walletsCol = collection(db, 'users', user.uid, 'wallets');
   const txCol = collection(db, 'users', user.uid, 'transactions');
+  const bucketsCol = collection(db, 'users', user.uid, 'buckets');
   const catCol = collection(db, 'users', user.uid, 'categories');
   const settingsCol = collection(db, 'users', user.uid, 'settings');
 
   // Step 1: ALWAYS check server first if users/{uid} or any subcollection already exists!
-  const [userDocSnap, sectionsSnap, walletsSnap, txSnap, catSnap, settingsSnap] = await Promise.all([
-    safeGetDocServerFirst(userDocRef),
-    safeGetDocsServerFirst(sectionsCol),
-    safeGetDocsServerFirst(walletsCol),
-    safeGetDocsServerFirst(txCol),
-    safeGetDocsServerFirst(catCol),
-    safeGetDocsServerFirst(settingsCol),
-  ]);
+  const [userDocSnap, sectionsSnap, walletsSnap, txSnap, bucketsSnap, catSnap, settingsSnap] =
+    await Promise.all([
+      safeGetDocServerFirst(userDocRef),
+      safeGetDocsServerFirst(sectionsCol),
+      safeGetDocsServerFirst(walletsCol),
+      safeGetDocsServerFirst(txCol),
+      safeGetDocsServerFirst(bucketsCol),
+      safeGetDocsServerFirst(catCol),
+      safeGetDocsServerFirst(settingsCol),
+    ]);
 
   const hasExistingSubcollections =
     !sectionsSnap.empty ||
     !walletsSnap.empty ||
     !txSnap.empty ||
+    !bucketsSnap.empty ||
     !catSnap.empty ||
     !settingsSnap.empty;
 
@@ -706,6 +751,10 @@ export async function ensureCleanSlateUserDocs(user: User): Promise<{
       stripUndefined(clean.transactions) as unknown as Record<string, unknown>,
     );
     batch.set(
+      doc(db, 'users', user.uid, 'buckets', 'data'),
+      stripUndefined(clean.buckets) as unknown as Record<string, unknown>,
+    );
+    batch.set(
       doc(db, 'users', user.uid, 'categories', 'data'),
       stripUndefined(clean.categories) as unknown as Record<string, unknown>,
     );
@@ -729,6 +778,7 @@ export async function ensureCleanSlateUserDocs(user: User): Promise<{
       sectionsDocs: clean as unknown as Record<string, Record<string, unknown>>,
       walletsDocs: { data: clean.wallets as unknown as Record<string, unknown> },
       transactionsDocs: { data: clean.transactions as unknown as Record<string, unknown> },
+      bucketsDocs: { data: clean.buckets as unknown as Record<string, unknown> },
       categoriesDocs: { data: clean.categories as unknown as Record<string, unknown> },
       settingsDocs: {
         profileSettings: clean.profileSettings as unknown as Record<string, unknown>,
@@ -762,6 +812,7 @@ export async function ensureCleanSlateUserDocs(user: User): Promise<{
     sectionsDocs: snapToMap(sectionsSnap),
     walletsDocs: snapToMap(walletsSnap),
     transactionsDocs: snapToMap(txSnap),
+    bucketsDocs: snapToMap(bucketsSnap),
     categoriesDocs: snapToMap(catSnap),
     settingsDocs: snapToMap(settingsSnap),
   };
@@ -793,6 +844,7 @@ export function subscribeUserSections(
         sectionsDocs: { ...initialSources.sectionsDocs },
         walletsDocs: { ...initialSources.walletsDocs },
         transactionsDocs: { ...initialSources.transactionsDocs },
+        bucketsDocs: { ...initialSources.bucketsDocs },
         categoriesDocs: { ...initialSources.categoriesDocs },
         settingsDocs: { ...initialSources.settingsDocs },
       }
@@ -801,6 +853,7 @@ export function subscribeUserSections(
         sectionsDocs: {},
         walletsDocs: {},
         transactionsDocs: {},
+        bucketsDocs: {},
         categoriesDocs: {},
         settingsDocs: {},
       };
@@ -856,6 +909,17 @@ export function subscribeUserSections(
     handleErr,
   );
 
+  const unsubBuckets = onSnapshot(
+    collection(db, 'users', uid, 'buckets'),
+    (snapshot) => {
+      if (!snapshot.empty) {
+        sources.bucketsDocs = snapToMap(snapshot);
+        emitMerged(snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites);
+      }
+    },
+    handleErr,
+  );
+
   const unsubCategories = onSnapshot(
     collection(db, 'users', uid, 'categories'),
     (snapshot) => {
@@ -883,6 +947,7 @@ export function subscribeUserSections(
     unsubSections();
     unsubWallets();
     unsubTransactions();
+    unsubBuckets();
     unsubCategories();
     unsubSettings();
   };
@@ -911,6 +976,8 @@ export async function saveUserSectionsBatch(
       batch.set(doc(db, 'users', uid, 'wallets', 'data'), cleanPayload);
     } else if (key === 'transactions') {
       batch.set(doc(db, 'users', uid, 'transactions', 'data'), cleanPayload);
+    } else if (key === 'buckets') {
+      batch.set(doc(db, 'users', uid, 'buckets', 'data'), cleanPayload);
     } else if (key === 'categories') {
       batch.set(doc(db, 'users', uid, 'categories', 'data'), cleanPayload);
     } else if (key === 'profileSettings' || key === 'widgetSettings' || key === 'workspaces') {
@@ -932,6 +999,9 @@ export async function saveUserSectionsBatch(
   }
   if (sections.wallets) {
     rootUpdates.wallets = stripUndefined(sections.wallets);
+  }
+  if (sections.buckets) {
+    rootUpdates.buckets = stripUndefined(sections.buckets);
   }
   if (sections.categories) {
     rootUpdates.categories = stripUndefined(sections.categories);

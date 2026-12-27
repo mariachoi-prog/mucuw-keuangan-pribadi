@@ -1,4 +1,6 @@
 import {
+  BucketAccent,
+  BucketGroup,
   CategoryItem,
   CommunityPost,
   FeatureVoteItem,
@@ -269,6 +271,7 @@ export function createEmptyWorkspace(id: string, name: string): WorkspaceData {
     transactions: [],
     budgets: [],
     goals: [],
+    buckets: [],
     autoDeposits: [],
     subscriptions: [],
     scheduledTransfers: [],
@@ -292,3 +295,190 @@ export function createEmptyWorkspace(id: string, name: string): WorkspaceData {
     activeMemberName: 'Kamu',
   };
 }
+
+export interface BucketTemplatePreset {
+  key: string;
+  name: string;
+  emoji: string;
+  group: BucketGroup;
+  defaultPct: number;
+  accent: BucketAccent;
+  description: string;
+}
+
+export const BUCKET_GROUP_META: Record<
+  BucketGroup,
+  { label: string; shortLabel: string; emoji: string; badgeClass: string; colorHex: string }
+> = {
+  rutin: {
+    label: 'Kebutuhan Rutin',
+    shortLabel: 'Rutin',
+    emoji: '🏠',
+    badgeClass: 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
+    colorHex: '#38BDF8',
+  },
+  masa_depan: {
+    label: 'Pengaman & Masa Depan',
+    shortLabel: 'Masa Depan',
+    emoji: '🛡️',
+    badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+    colorHex: '#34D399',
+  },
+  gaya_hidup: {
+    label: 'Gaya Hidup',
+    shortLabel: 'Gaya Hidup',
+    emoji: '🎀',
+    badgeClass: 'bg-pink-100 text-pink-700 dark:bg-pink-950/60 dark:text-pink-300',
+    colorHex: '#F472B6',
+  },
+  khusus: {
+    label: 'Sinking Funds & Khusus',
+    shortLabel: 'Khusus',
+    emoji: '✨',
+    badgeClass: 'bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300',
+    colorHex: '#A78BFA',
+  },
+};
+
+export const BUCKET_TEMPLATES: BucketTemplatePreset[] = [
+  // Kebutuhan Rutin
+  {
+    key: 'tpl_bulanan',
+    name: 'Bulanan',
+    emoji: '🛒',
+    group: 'rutin',
+    defaultPct: 40,
+    accent: 'sky',
+    description: 'Makan, belanja harian, transportasi rutin',
+  },
+  {
+    key: 'tpl_tagihan',
+    name: 'Tagihan Tetap',
+    emoji: '💡',
+    group: 'rutin',
+    defaultPct: 0,
+    accent: 'indigo',
+    description: 'Listrik, air, internet, sewa, cicilan tetap',
+  },
+  {
+    key: 'tpl_kesehatan',
+    name: 'Kesehatan & Asuransi',
+    emoji: '🩺',
+    group: 'rutin',
+    defaultPct: 0,
+    accent: 'emerald',
+    description: 'BPJS, asuransi, vitamin, dan cek dokter',
+  },
+  // Pengaman & Masa Depan
+  {
+    key: 'tpl_darurat',
+    name: 'Dana Darurat',
+    emoji: '🛡️',
+    group: 'masa_depan',
+    defaultPct: 15,
+    accent: 'emerald',
+    description: 'Pengaman 3–6 bulan kebutuhan hidup',
+  },
+  {
+    key: 'tpl_tabungan',
+    name: 'Tabungan & Investasi',
+    emoji: '📈',
+    group: 'masa_depan',
+    defaultPct: 15,
+    accent: 'sky',
+    description: 'Reksa dana, saham, emas, deposito',
+  },
+  {
+    key: 'tpl_pensiun',
+    name: 'Dana Pensiun',
+    emoji: '🌿',
+    group: 'masa_depan',
+    defaultPct: 10,
+    accent: 'indigo',
+    description: 'Simpanan jangka panjang hari tua',
+  },
+  {
+    key: 'tpl_pengembangan',
+    name: 'Pengembangan Diri',
+    emoji: '📚',
+    group: 'masa_depan',
+    defaultPct: 0,
+    accent: 'purple',
+    description: 'Kursus, buku, workshop & upgrade skill',
+  },
+  // Gaya Hidup
+  {
+    key: 'tpl_havefun',
+    name: 'Have Fun / Self-Reward',
+    emoji: '🎉',
+    group: 'gaya_hidup',
+    defaultPct: 10,
+    accent: 'pink',
+    description: 'Nongkrong, hiburan, hobi & apresiasi diri',
+  },
+  {
+    key: 'tpl_liburan',
+    name: 'Liburan / Healing',
+    emoji: '✈️',
+    group: 'gaya_hidup',
+    defaultPct: 0,
+    accent: 'sky',
+    description: 'Tiket, penginapan, dan staycation',
+  },
+  {
+    key: 'tpl_skincare',
+    name: 'Skincare & Grooming',
+    emoji: '🧴',
+    group: 'gaya_hidup',
+    defaultPct: 0,
+    accent: 'pink',
+    description: 'Perawatan diri, salon, dan kebutuhan personal',
+  },
+  // Sinking Funds & Khusus
+  {
+    key: 'tpl_sosial',
+    name: 'Dana Sosial / Orang Tua',
+    emoji: '🤲',
+    group: 'khusus',
+    defaultPct: 10,
+    accent: 'amber',
+    description: 'Orang tua, sedekah, kado & bantuan keluarga',
+  },
+  {
+    key: 'tpl_pajak',
+    name: 'Pajak & Servis',
+    emoji: '🛠️',
+    group: 'khusus',
+    defaultPct: 0,
+    accent: 'indigo',
+    description: 'Pajak kendaraan/PBB dan servis berkala',
+  },
+  {
+    key: 'tpl_usaha',
+    name: 'Modal Usaha',
+    emoji: '🏪',
+    group: 'khusus',
+    defaultPct: 0,
+    accent: 'amber',
+    description: 'Stok barang, alat kerja & ekspansi bisnis',
+  },
+  {
+    key: 'tpl_impian',
+    name: 'Target Impian',
+    emoji: '✨',
+    group: 'khusus',
+    defaultPct: 0,
+    accent: 'purple',
+    description: 'Gadget baru, kendaraan, rumah atau wishlist',
+  },
+];
+
+export const RECOMMENDED_BUCKET_KEYS = [
+  'tpl_bulanan',
+  'tpl_darurat',
+  'tpl_tabungan',
+  'tpl_pensiun',
+  'tpl_havefun',
+  'tpl_sosial',
+];
+

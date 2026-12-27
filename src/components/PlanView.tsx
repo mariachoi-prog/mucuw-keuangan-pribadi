@@ -3,6 +3,7 @@ import {
   CalendarClock,
   CreditCard,
   HandCoins,
+  Layers,
   PiggyBank,
   Play,
   Plus,
@@ -14,11 +15,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { FINANCE_QUOTES } from '../data/defaults';
+import { useEffect, useMemo, useState } from 'react';
+import { BucketTemplatePreset, FINANCE_QUOTES } from '../data/defaults';
 import {
   AutoDepositRule,
   CategoryItem,
+  FinanceBucket,
   MainTab,
   SavingsGoal,
   ScheduledTransferRule,
@@ -27,6 +29,7 @@ import {
   WorkspaceData,
 } from '../types/tracker';
 import { formatRupiah, formatShortDate, getTodayYMD, toMonthKey } from '../utils/format';
+import { BucketsSection } from './BucketsSection';
 import { CategoryIcon } from './CategoryIcon';
 import { DailyAllowanceCard } from './DailyAllowanceCard';
 import { PawPrintIcon } from './PawAccent';
@@ -55,6 +58,28 @@ interface PlanViewProps {
   onToggleDebtInNetWorth: (debtId: string) => void;
   onOpenNetBalance: () => void;
   onNavigateTab: (tab: MainTab, chapter?: WealthChapter) => void;
+  simpleMode?: boolean;
+  totalWalletBalance?: number;
+  initialPlanTab?: 'kantong' | 'anggaran' | 'celengan' | 'utang' | 'tagihan' | 'langganan';
+  onAddBucket: (input: Omit<FinanceBucket, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onAddBucketsFromTemplates: (presets: BucketTemplatePreset[]) => number;
+  onUpdateBucket: (bucketId: string, patch: Partial<Omit<FinanceBucket, 'id' | 'createdAt'>>) => void;
+  onDeleteBucket: (bucketId: string) => void;
+  onDepositToBucket: (
+    bucketId: string,
+    amount: number,
+    options?: { recordAsIncome?: boolean; walletId?: string; note?: string },
+  ) => void;
+  onWithdrawFromBucket: (
+    bucketId: string,
+    amount: number,
+    options?: { recordAsExpense?: boolean; walletId?: string; categoryId?: string; note?: string },
+  ) => void;
+  onAllocateIncomeToBuckets: (
+    totalAmount: number,
+    options?: { recordAsIncome?: boolean; walletId?: string; title?: string },
+  ) => number;
+  onNotify?: (message: string) => void;
 }
 
 export function PlanView({
@@ -80,10 +105,27 @@ export function PlanView({
   onToggleDebtInNetWorth,
   onOpenNetBalance,
   onNavigateTab,
+  simpleMode = false,
+  totalWalletBalance = 0,
+  initialPlanTab,
+  onAddBucket,
+  onAddBucketsFromTemplates,
+  onUpdateBucket,
+  onDeleteBucket,
+  onDepositToBucket,
+  onWithdrawFromBucket,
+  onAllocateIncomeToBuckets,
+  onNotify,
 }: PlanViewProps) {
-  const [planTab, setPlanTab] = useState<'anggaran' | 'celengan' | 'utang' | 'tagihan' | 'langganan'>(
-    'anggaran',
-  );
+  const [planTab, setPlanTab] = useState<
+    'kantong' | 'anggaran' | 'celengan' | 'utang' | 'tagihan' | 'langganan'
+  >(initialPlanTab || 'kantong');
+
+  useEffect(() => {
+    if (initialPlanTab) {
+      setPlanTab(initialPlanTab);
+    }
+  }, [initialPlanTab]);
   const [budgetViewMode, setBudgetViewMode] = useState<'calendar' | 'segmented'>('calendar');
   const [quoteIdx, setQuoteIdx] = useState(0);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
@@ -132,6 +174,12 @@ export function PlanView({
       }
     });
     return map;
+  }, [currentMonthKey, workspace.transactions]);
+
+  const monthlyIncome = useMemo(() => {
+    return workspace.transactions
+      .filter((t) => t.type === 'income' && t.date.startsWith(currentMonthKey))
+      .reduce((sum, t) => sum + t.amount, 0);
   }, [currentMonthKey, workspace.transactions]);
 
   const activeQuote = FINANCE_QUOTES[quoteIdx % FINANCE_QUOTES.length];
@@ -220,13 +268,14 @@ export function PlanView({
         </div>
       </section>
 
-      {/* 5-Tab Bar: Anggaran · Celengan · Utang · Tagihan · Langganan */}
+      {/* 6-Tab Bar: Kantong · Anggaran · Celengan · Utang · Tagihan · Langganan */}
       <nav
         aria-label="Tab Perencanaan"
         className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
       >
         {(
           [
+            { id: 'kantong', label: 'Kantong', icon: Layers },
             { id: 'anggaran', label: 'Anggaran', icon: ShieldCheck },
             { id: 'celengan', label: 'Celengan', icon: PiggyBank },
             { id: 'utang', label: 'Utang', icon: HandCoins },
@@ -252,6 +301,26 @@ export function PlanView({
           );
         })}
       </nav>
+
+      {/* TAB: KANTONG (Pos Keuangan & Target Tabungan) */}
+      {planTab === 'kantong' && (
+        <BucketsSection
+          buckets={workspace.buckets || []}
+          wallets={workspace.wallets}
+          categories={categories}
+          totalWalletBalance={totalWalletBalance}
+          monthlyIncome={monthlyIncome}
+          simpleMode={simpleMode}
+          onAddBucket={onAddBucket}
+          onAddBucketsFromTemplates={onAddBucketsFromTemplates}
+          onUpdateBucket={onUpdateBucket}
+          onDeleteBucket={onDeleteBucket}
+          onDepositToBucket={onDepositToBucket}
+          onWithdrawFromBucket={onWithdrawFromBucket}
+          onAllocateIncomeToBuckets={onAllocateIncomeToBuckets}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* TAB: ANGGARAN (Jatah Hari Ini + 2-View Pacing Tracker) */}
       {planTab === 'anggaran' && (

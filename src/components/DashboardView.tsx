@@ -60,6 +60,7 @@ import {
 } from '../utils/format';
 import { CategoryIcon } from './CategoryIcon';
 import { DailyAllowanceCard } from './DailyAllowanceCard';
+import { BucketsSummaryWidget } from './BucketsSummaryWidget';
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 import { TxModalInitial } from './TransactionModal';
 
@@ -108,6 +109,7 @@ interface DashboardViewProps {
   onNavigateTab: (tab: MainTab, wealthChapter?: WealthChapter) => void;
   onOpenNetBalance: () => void;
   onSelectWalletDetail: (wallet: WalletAccount) => void;
+  onOpenBucketsTab: () => void;
 }
 
 const WALLET_GROUP_LABEL: Record<WalletGroup, string> = {
@@ -152,6 +154,7 @@ export function DashboardView({
   onNavigateTab,
   onOpenNetBalance,
   onSelectWalletDetail,
+  onOpenBucketsTab,
 }: DashboardViewProps) {
   const now = new Date();
   const [periodRange, setPeriodRange] = useState<PeriodRange>('bulan');
@@ -1188,6 +1191,15 @@ export function DashboardView({
 
       {/* MODE SIMPLE: Hanya 5 Transaksi Terakhir */}
       {simpleMode && (
+        <BucketsSummaryWidget
+          buckets={workspace.buckets || []}
+          totalWalletBalance={totalWalletBalance}
+          simpleMode
+          onOpenBucketsTab={onOpenBucketsTab}
+        />
+      )}
+
+      {simpleMode && (
         <section className="rounded-3xl glossy-card p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-display text-base font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
@@ -1291,6 +1303,13 @@ export function DashboardView({
       {/* ================================================================ */}
       {!simpleMode && (
         <>
+          <BucketsSummaryWidget
+            buckets={workspace.buckets || []}
+            totalWalletBalance={totalWalletBalance}
+            simpleMode={false}
+            onOpenBucketsTab={onOpenBucketsTab}
+          />
+
           {/* Ringkasan Aset Investasi & Grafik Tren Arus Kas */}
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
             {/* Grafik Tren Arus Kas */}

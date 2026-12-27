@@ -121,6 +121,24 @@ export interface SavingsGoal {
   accent: 'blue' | 'purple' | 'pink' | 'emerald' | 'amber';
 }
 
+export type BucketGroup = 'rutin' | 'masa_depan' | 'gaya_hidup' | 'khusus';
+
+export type BucketAccent = 'sky' | 'pink' | 'purple' | 'emerald' | 'amber' | 'indigo';
+
+export interface FinanceBucket {
+  id: string;
+  name: string;
+  emoji: string;
+  group: BucketGroup;
+  balance: number;
+  targetAmount?: number;
+  allocationPct?: number;
+  accent: BucketAccent;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AutoDepositRule {
   id: string;
   title: string;
@@ -279,6 +297,7 @@ export interface WorkspaceData {
   transactions: TransactionItem[];
   budgets: BudgetLimit[];
   goals: SavingsGoal[];
+  buckets: FinanceBucket[];
   autoDeposits: AutoDepositRule[];
   subscriptions: SubscriptionItem[];
   scheduledTransfers: ScheduledTransferRule[];

@@ -50,6 +50,9 @@ export default function App() {
   const [oneTapOpen, setOneTapOpen] = useState(false);
   const [splitBillOpen, setSplitBillOpen] = useState(false);
   const [scanToast, setScanToast] = useState<AutoScanToastPayload | null>(null);
+  const [planInitialTab, setPlanInitialTab] = useState<
+    'kantong' | 'anggaran' | 'celengan' | 'utang' | 'tagihan' | 'langganan'
+  >('kantong');
 
   useEffect(() => {
     if (!scanToast) return;
@@ -60,7 +63,7 @@ export default function App() {
   useEffect(() => {
     if (
       store.root.simpleMode &&
-      (activeTab === 'rencana' || activeTab === 'komunitas' || activeTab === 'profil')
+      (activeTab === 'komunitas' || activeTab === 'profil')
     ) {
       setActiveTab('beranda');
     }
@@ -210,6 +213,10 @@ export default function App() {
             onNavigateTab={handleNavigateTab}
             onOpenNetBalance={() => setNetBalanceOpen(true)}
             onSelectWalletDetail={(w) => setSelectedWalletDetail(w)}
+            onOpenBucketsTab={() => {
+              setPlanInitialTab('kantong');
+              setActiveTab('rencana');
+            }}
           />
         )}
 
@@ -249,6 +256,17 @@ export default function App() {
             onToggleDebtInNetWorth={store.toggleDebtInNetWorth}
             onOpenNetBalance={() => setNetBalanceOpen(true)}
             onNavigateTab={handleNavigateTab}
+            simpleMode={store.root.simpleMode}
+            totalWalletBalance={store.derived.totalWalletBalance}
+            initialPlanTab={planInitialTab}
+            onAddBucket={store.addBucket}
+            onAddBucketsFromTemplates={store.addBucketsFromTemplates}
+            onUpdateBucket={store.updateBucket}
+            onDeleteBucket={store.deleteBucket}
+            onDepositToBucket={store.depositToBucket}
+            onWithdrawFromBucket={store.withdrawFromBucket}
+            onAllocateIncomeToBuckets={store.allocateIncomeToBuckets}
+            onNotify={(message) => setScanToast({ kind: 'success', message })}
           />
         )}
 
