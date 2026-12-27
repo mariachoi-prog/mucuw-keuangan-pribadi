@@ -119,8 +119,47 @@ export function TopBar({
                     setCreatingWs(false);
                   }}
                 />
-                <div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 w-64 rounded-2xl bg-white dark:bg-slate-900 border border-pink-100 dark:border-slate-800 shadow-xl p-2 space-y-1">
-                  <p className="px-2.5 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 w-68 rounded-2xl bg-white dark:bg-slate-900 border border-pink-100 dark:border-slate-800 shadow-xl p-2 space-y-1.5">
+                  {/* Switcher Buku Kas Aktif */}
+                  <div className="p-1.5 rounded-xl bg-gradient-to-r from-sky-50 to-pink-50 dark:from-slate-800 dark:to-slate-800 space-y-1">
+                    <p className="px-1 text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                      Buku Kas Aktif
+                    </p>
+                    <div className="grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (businessMode) onToggleBusinessMode();
+                          setDropdownOpen(false);
+                        }}
+                        className={`min-h-[34px] px-2 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition ${
+                          !businessMode
+                            ? 'bg-white dark:bg-slate-700 text-pink-600 dark:text-pink-300 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <User className="w-3.5 h-3.5" />
+                        Pribadi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!businessMode) onToggleBusinessMode();
+                          setDropdownOpen(false);
+                        }}
+                        className={`min-h-[34px] px-2 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition ${
+                          businessMode
+                            ? 'bg-white dark:bg-slate-700 text-sky-600 dark:text-sky-300 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <Store className="w-3.5 h-3.5" />
+                        Bisnis/Usaha
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="px-2.5 pt-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     Pilih Ruang Kerja
                   </p>
                   {workspaces.map((ws) => {

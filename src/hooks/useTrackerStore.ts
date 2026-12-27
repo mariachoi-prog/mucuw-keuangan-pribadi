@@ -24,13 +24,17 @@ import {
   CategoryItem,
   CommunityPost,
   CreditCardAccount,
+  CreditCardActionKind,
   DebtRecord,
   FeatureVoteItem,
   GmailAccountProfile,
   HouseholdMember,
   InvestmentHolding,
   PhysicalAsset,
+  QuickTemplateItem,
   SavingsGoal,
+  ScheduledTransferRule,
+  SubscriptionItem,
   TrackerRootState,
   TransactionItem,
   WalletAccount,
@@ -70,10 +74,13 @@ function normalizeWorkspace(
     budgets: Array.isArray(ws.budgets) ? ws.budgets : [],
     goals: Array.isArray(ws.goals) ? ws.goals : [],
     autoDeposits: Array.isArray(ws.autoDeposits) ? ws.autoDeposits : [],
+    subscriptions: Array.isArray(ws.subscriptions) ? ws.subscriptions : [],
+    scheduledTransfers: Array.isArray(ws.scheduledTransfers) ? ws.scheduledTransfers : [],
     investments: Array.isArray(ws.investments) ? ws.investments : [],
     physicalAssets: Array.isArray(ws.physicalAssets) ? ws.physicalAssets : [],
     creditCards: Array.isArray(ws.creditCards) ? ws.creditCards : [],
     debts: Array.isArray(ws.debts) ? ws.debts : [],
+    quickTemplates: Array.isArray(ws.quickTemplates) ? ws.quickTemplates : [],
     includeDebtInNetWorth:
       typeof ws.includeDebtInNetWorth === 'boolean' ? ws.includeDebtInNetWorth : true,
     onboardingDismissed: Boolean(ws.onboardingDismissed),
@@ -183,6 +190,53 @@ function processDueAutoDeposits(ws: WorkspaceData): WorkspaceData {
     wallets: nextWallets,
     transactions: nextTxs,
     autoDeposits: nextRules,
+  };
+}
+
+function processDueScheduledTransfers(ws: WorkspaceData): WorkspaceData {
+  if (!ws.scheduledTransfers || ws.scheduledTransfers.length === 0) return ws;
+  const now = new Date();
+  const currentYM = toMonthKey(now.getFullYear(), now.getMonth());
+  const todayDay = now.getDate();
+
+  let changed = false;
+  let nextWallets = ws.wallets;
+  let nextTxs = ws.transactions;
+
+  const nextRules = ws.scheduledTransfers.map((rule) => {
+    if (!rule.enabled || rule.amount <= 0) return rule;
+    if (rule.lastProcessedMonth === currentYM) return rule;
+    if (todayDay < rule.dayOfMonth) return rule;
+    if (rule.fromWalletId === rule.toWalletId) return rule;
+    const fromWallet = nextWallets.find((w) => w.id === rule.fromWalletId);
+    const toWallet = nextWallets.find((w) => w.id === rule.toWalletId);
+    if (!fromWallet || !toWallet) return rule;
+
+    changed = true;
+    const tx: TransactionItem = {
+      id: `tx_stf_${rule.id}_${currentYM}`,
+      type: 'transfer',
+      amount: rule.amount,
+      title: `${rule.title} (Rutin)`,
+      categoryId: 'cat_bills',
+      walletId: rule.fromWalletId,
+      toWalletId: rule.toWalletId,
+      date: `${currentYM}-${String(rule.dayOfMonth).padStart(2, '0')}`,
+      time: '09:00',
+      notes: rule.notes || `Transfer terjadwal setiap tanggal ${rule.dayOfMonth}`,
+      recordedBy: 'Transfer Rutin',
+    };
+    nextWallets = applyTxToWallets(nextWallets, tx, 1);
+    nextTxs = [tx, ...nextTxs];
+    return { ...rule, lastProcessedMonth: currentYM };
+  });
+
+  if (!changed) return ws;
+  return {
+    ...ws,
+    wallets: nextWallets,
+    transactions: nextTxs,
+    scheduledTransfers: nextRules,
   };
 }
 
@@ -505,7 +559,8 @@ export function useTrackerStore() {
                 autoDepositsCheckedForUidRef.current = fbUser.uid;
                 let anyChanged = false;
                 const updatedWorkspaces = hydrated.workspaces.map((ws) => {
-                  const nextWs = processDueAutoDeposits(ws);
+                  const afterAuto = processDueAutoDeposits(ws);
+                  const nextWs = processDueScheduledTransfers(afterAuto);
                   if (nextWs !== ws) anyChanged = true;
                   return nextWs;
                 });
@@ -1196,6 +1251,157 @@ export function useTrackerStore() {
     [updateActiveWorkspace],
   );
 
+  // Subscriptions (Langganan)
+  const addSubscription = useCallback(
+    (input: Omit<SubscriptionItem, 'id'>) => {
+      const created: SubscriptionItem = {
+        ...input,
+        id: `sub_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      };
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        subscriptions: [created, ...ws.subscriptions],
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  const toggleSubscriptionStatus = useCallback(
+    (subId: string) => {
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        subscriptions: ws.subscriptions.map((s) =>
+          s.id === subId
+            ? { ...s, status: s.status === 'active' ? 'paused' : 'active' }
+            : s,
+        ),
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  const deleteSubscription = useCallback(
+    (subId: string) => {
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        subscriptions: ws.subscriptions.filter((s) => s.id !== subId),
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  const recordSubscriptionPayment = useCallback(
+    (subId: string, walletId?: string) => {
+      updateActiveWorkspace(
+        (ws) => {
+          const sub = ws.subscriptions.find((s) => s.id === subId);
+          if (!sub || sub.amount <= 0) return ws;
+          const targetWalletId = walletId || sub.walletId || ws.wallets[0]?.id;
+          if (!targetWalletId) return ws;
+          const tx: TransactionItem = {
+            id: `tx_sub_${Date.now()}`,
+            type: 'expense',
+            amount: sub.amount,
+            title: `Langganan: ${sub.name}`,
+            categoryId: sub.categoryId || 'cat_bills',
+            walletId: targetWalletId,
+            date: getTodayYMD(),
+            time: getCurrentTimeHM(),
+            notes: `${sub.label} · ${sub.cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}`,
+          };
+          return {
+            ...ws,
+            wallets: applyTxToWallets(ws.wallets, tx, 1),
+            transactions: [tx, ...ws.transactions],
+          };
+        },
+        ['wallets', 'transactions', 'workspaces'],
+      );
+    },
+    [updateActiveWorkspace],
+  );
+
+  // Scheduled Recurring Transfers (Transfer Terjadwal)
+  const addScheduledTransfer = useCallback(
+    (input: Omit<ScheduledTransferRule, 'id' | 'lastProcessedMonth'>) => {
+      const created: ScheduledTransferRule = {
+        ...input,
+        id: `stf_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      };
+      updateActiveWorkspace(
+        (ws) =>
+          processDueScheduledTransfers({
+            ...ws,
+            scheduledTransfers: [created, ...ws.scheduledTransfers],
+          }),
+        ['wallets', 'transactions', 'workspaces'],
+      );
+    },
+    [updateActiveWorkspace],
+  );
+
+  const toggleScheduledTransfer = useCallback(
+    (ruleId: string) => {
+      updateActiveWorkspace(
+        (ws) =>
+          processDueScheduledTransfers({
+            ...ws,
+            scheduledTransfers: ws.scheduledTransfers.map((r) =>
+              r.id === ruleId ? { ...r, enabled: !r.enabled } : r,
+            ),
+          }),
+        ['wallets', 'transactions', 'workspaces'],
+      );
+    },
+    [updateActiveWorkspace],
+  );
+
+  const deleteScheduledTransfer = useCallback(
+    (ruleId: string) => {
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        scheduledTransfers: ws.scheduledTransfers.filter((r) => r.id !== ruleId),
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  const runScheduledTransferNow = useCallback(
+    (ruleId: string) => {
+      const now = new Date();
+      const currentYM = toMonthKey(now.getFullYear(), now.getMonth());
+      updateActiveWorkspace(
+        (ws) => {
+          const rule = ws.scheduledTransfers.find((r) => r.id === ruleId);
+          if (!rule || rule.amount <= 0 || rule.fromWalletId === rule.toWalletId) return ws;
+          const tx: TransactionItem = {
+            id: `tx_stf_now_${Date.now()}`,
+            type: 'transfer',
+            amount: rule.amount,
+            title: `${rule.title} (Transfer Rutin)`,
+            categoryId: 'cat_bills',
+            walletId: rule.fromWalletId,
+            toWalletId: rule.toWalletId,
+            date: getTodayYMD(),
+            time: getCurrentTimeHM(),
+            notes: rule.notes || `Eksekusi manual transfer rutin tgl ${rule.dayOfMonth}`,
+            recordedBy: 'Transfer Rutin',
+          };
+          return {
+            ...ws,
+            wallets: applyTxToWallets(ws.wallets, tx, 1),
+            transactions: [tx, ...ws.transactions],
+            scheduledTransfers: ws.scheduledTransfers.map((r) =>
+              r.id === ruleId ? { ...r, lastProcessedMonth: currentYM } : r,
+            ),
+          };
+        },
+        ['wallets', 'transactions', 'workspaces'],
+      );
+    },
+    [updateActiveWorkspace],
+  );
+
   // Investments
   const addInvestment = useCallback(
     (input: Omit<InvestmentHolding, 'id'>) => {
@@ -1307,6 +1513,187 @@ export function useTrackerStore() {
     [updateActiveWorkspace],
   );
 
+  const toggleCreditCardReminder = useCallback(
+    (cardId: string) => {
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        creditCards: ws.creditCards.map((c) =>
+          c.id === cardId ? { ...c, remindBeforeDue: !(c.remindBeforeDue !== false) } : c,
+        ),
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  const toggleCreditCardInNetWorth = useCallback(
+    (cardId: string) => {
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        creditCards: ws.creditCards.map((c) =>
+          c.id === cardId ? { ...c, includeInNetWorth: !(c.includeInNetWorth !== false) } : c,
+        ),
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  const recordCreditCardAction = useCallback(
+    (
+      cardId: string,
+      action: CreditCardActionKind,
+      amount: number,
+      title: string,
+      walletId?: string,
+      months?: number,
+    ) => {
+      if (amount <= 0) return;
+      updateActiveWorkspace(
+        (ws) => {
+          const card = ws.creditCards.find((c) => c.id === cardId);
+          if (!card) return ws;
+          const now = new Date();
+          const ym = toMonthKey(now.getFullYear(), now.getMonth());
+          const today = getTodayYMD();
+          const time = getCurrentTimeHM();
+          let nextWallets = ws.wallets;
+          let nextTxs = ws.transactions;
+          let nextDebts = ws.debts;
+          let nextUsage = card.currentUsage;
+          let lastPaidMonth = card.lastPaidMonth;
+
+          const entry = {
+            id: `cch_${Date.now()}`,
+            action,
+            title: title.trim() || action,
+            amount,
+            date: today,
+            walletId,
+          };
+
+          if (action === 'payment') {
+            const paid = Math.min(amount, card.currentUsage);
+            nextUsage = Math.max(0, card.currentUsage - paid);
+            lastPaidMonth = ym;
+            if (walletId) {
+              const tx: TransactionItem = {
+                id: `tx_cc_pay_${Date.now()}`,
+                type: 'expense',
+                amount: paid,
+                title: title.trim() || `Bayar Tagihan ${card.name}`,
+                categoryId: 'cat_bills',
+                walletId,
+                date: today,
+                time,
+                notes: `Pembayaran kartu kredit ${card.bank}`,
+              };
+              nextWallets = applyTxToWallets(nextWallets, tx, 1);
+              nextTxs = [tx, ...nextTxs];
+            }
+          } else if (action === 'cashout') {
+            nextUsage = card.currentUsage + amount;
+            if (walletId) {
+              const tx: TransactionItem = {
+                id: `tx_cc_cash_${Date.now()}`,
+                type: 'income',
+                amount,
+                title: title.trim() || `Pencairan ${card.name}`,
+                categoryId: 'cat_freelance',
+                walletId,
+                date: today,
+                time,
+                notes: `Pencairan limit kartu kredit ${card.bank}`,
+              };
+              nextWallets = applyTxToWallets(nextWallets, tx, 1);
+              nextTxs = [tx, ...nextTxs];
+            }
+          } else if (action === 'refund') {
+            nextUsage = Math.max(0, card.currentUsage - amount);
+            if (walletId) {
+              const tx: TransactionItem = {
+                id: `tx_cc_ref_${Date.now()}`,
+                type: 'income',
+                amount,
+                title: title.trim() || `Refund ${card.name}`,
+                categoryId: 'cat_gift',
+                walletId,
+                date: today,
+                time,
+                notes: `Pengembalian dana kartu kredit ${card.bank}`,
+              };
+              nextWallets = applyTxToWallets(nextWallets, tx, 1);
+              nextTxs = [tx, ...nextTxs];
+            }
+          } else if (action === 'admin_fee' || action === 'expense') {
+            nextUsage = card.currentUsage + amount;
+          } else if (action === 'installment') {
+            const tenor = Math.max(2, months || 6);
+            const monthly = Math.ceil(amount / tenor);
+            nextUsage = Math.max(0, card.currentUsage - amount);
+            nextDebts = [
+              {
+                id: `dbt_cc_${Date.now()}`,
+                kind: 'debt',
+                counterparty: card.bank,
+                title: title.trim() || `Cicilan ${card.name} (${tenor}x)`,
+                totalAmount: amount,
+                remainingAmount: amount,
+                monthlyInstallment: monthly,
+                dueDate: `${ym}-${String(Math.min(28, card.dueDay)).padStart(2, '0')}`,
+                notes: `Dikonversi dari tagihan ${card.name}`,
+                includedInNetWorth: true,
+              },
+              ...nextDebts,
+            ];
+          }
+
+          return {
+            ...ws,
+            wallets: nextWallets,
+            transactions: nextTxs,
+            debts: nextDebts,
+            creditCards: ws.creditCards.map((c) =>
+              c.id === cardId
+                ? {
+                    ...c,
+                    currentUsage: nextUsage,
+                    lastPaidMonth,
+                    history: [entry, ...(c.history || [])].slice(0, 40),
+                  }
+                : c,
+            ),
+          };
+        },
+        ['wallets', 'transactions', 'workspaces'],
+      );
+    },
+    [updateActiveWorkspace],
+  );
+
+  // Quick 1-Tap Templates
+  const addQuickTemplate = useCallback(
+    (input: Omit<QuickTemplateItem, 'id'>) => {
+      const created: QuickTemplateItem = {
+        ...input,
+        id: `tpl_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      };
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        quickTemplates: [created, ...(ws.quickTemplates || [])],
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
+  const deleteQuickTemplate = useCallback(
+    (tplId: string) => {
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        quickTemplates: (ws.quickTemplates || []).filter((t) => t.id !== tplId),
+      }));
+    },
+    [updateActiveWorkspace],
+  );
+
   // Debts & Receivables
   const addDebtRecord = useCallback(
     (input: Omit<DebtRecord, 'id'>) => {
@@ -1374,6 +1761,20 @@ export function useTrackerStore() {
       includeDebtInNetWorth: !ws.includeDebtInNetWorth,
     }));
   }, [updateActiveWorkspace]);
+
+  const toggleDebtInNetWorth = useCallback(
+    (debtId: string) => {
+      updateActiveWorkspace((ws) => ({
+        ...ws,
+        debts: ws.debts.map((d) => {
+          if (d.id !== debtId) return d;
+          const currentlyIncluded = d.includedInNetWorth !== false;
+          return { ...d, includedInNetWorth: !currentlyIncluded };
+        }),
+      }));
+    },
+    [updateActiveWorkspace],
+  );
 
   // Onboarding & Roadmap
   const toggleOnboardingStep = useCallback(
@@ -1752,7 +2153,9 @@ export function useTrackerStore() {
       (sum, a) => sum + a.estimatedValue,
       0,
     );
-    const totalCreditCardDebt = workspace.creditCards.reduce((sum, c) => sum + c.currentUsage, 0);
+    const totalCreditCardDebt = workspace.creditCards
+      .filter((c) => c.includeInNetWorth !== false)
+      .reduce((sum, c) => sum + c.currentUsage, 0);
     const totalActiveDebt = workspace.debts
       .filter((d) => d.kind === 'debt')
       .reduce((sum, d) => sum + d.remainingAmount, 0);
@@ -1760,9 +2163,22 @@ export function useTrackerStore() {
       .filter((d) => d.kind === 'receivable')
       .reduce((sum, d) => sum + d.remainingAmount, 0);
 
+    const includedDebtTotal = workspace.debts
+      .filter((d) => d.kind === 'debt' && d.remainingAmount > 0 && d.includedInNetWorth !== false)
+      .reduce((sum, d) => sum + d.remainingAmount, 0);
+    const includedReceivableTotal = workspace.debts
+      .filter(
+        (d) =>
+          d.kind === 'receivable' && d.remainingAmount > 0 && d.includedInNetWorth !== false,
+      )
+      .reduce((sum, d) => sum + d.remainingAmount, 0);
+
     const grossAssets =
-      totalWalletBalance + totalInvestmentValue + totalPhysicalAssets + totalReceivables;
-    const totalLiabilities = totalActiveDebt + totalCreditCardDebt;
+      totalWalletBalance +
+      totalInvestmentValue +
+      totalPhysicalAssets +
+      includedReceivableTotal;
+    const totalLiabilities = includedDebtTotal + totalCreditCardDebt;
     const netWorth = workspace.includeDebtInNetWorth
       ? grossAssets - totalLiabilities
       : grossAssets - totalCreditCardDebt;
@@ -1825,12 +2241,20 @@ export function useTrackerStore() {
     });
 
     workspace.creditCards.forEach((cc) => {
-      if (cc.currentUsage > 0) {
+      if (cc.currentUsage > 0 && cc.remindBeforeDue !== false) {
+        const todayDate = now.getDate();
+        const daysLeft =
+          cc.dueDay >= todayDate
+            ? cc.dueDay - todayDate
+            : new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - todayDate + cc.dueDay;
         alerts.push({
           id: `notif_cc_${cc.id}`,
-          title: `Tagihan ${cc.name} jatuh tempo tgl ${cc.dueDay}`,
+          title:
+            daysLeft <= 3
+              ? `Segera jatuh tempo! ${cc.name} (H-${daysLeft})`
+              : `Tagihan ${cc.name} jatuh tempo tgl ${cc.dueDay}`,
           description: `Pemakaian aktif sebesar ${formatRupiah(cc.currentUsage)}.`,
-          severity: 'warning',
+          severity: daysLeft <= 3 ? 'danger' : 'warning',
         });
       }
     });
@@ -1842,6 +2266,8 @@ export function useTrackerStore() {
       totalCreditCardDebt,
       totalActiveDebt,
       totalReceivables,
+      includedDebtTotal,
+      includedReceivableTotal,
       grossAssets,
       totalLiabilities,
       netWorth,
@@ -1900,6 +2326,14 @@ export function useTrackerStore() {
     toggleAutoDeposit,
     deleteAutoDeposit,
     runAutoDepositNow,
+    addSubscription,
+    toggleSubscriptionStatus,
+    deleteSubscription,
+    recordSubscriptionPayment,
+    addScheduledTransfer,
+    toggleScheduledTransfer,
+    deleteScheduledTransfer,
+    runScheduledTransferNow,
     addInvestment,
     updateInvestmentValue,
     deleteInvestment,
@@ -1908,10 +2342,16 @@ export function useTrackerStore() {
     addCreditCard,
     payCreditCard,
     deleteCreditCard,
+    toggleCreditCardReminder,
+    toggleCreditCardInNetWorth,
+    recordCreditCardAction,
+    addQuickTemplate,
+    deleteQuickTemplate,
     addDebtRecord,
     payDebtInstallment,
     deleteDebtRecord,
     toggleIncludeDebtInNetWorth,
+    toggleDebtInNetWorth,
     toggleOnboardingStep,
     completeOnboardingStep,
     dismissOnboarding,

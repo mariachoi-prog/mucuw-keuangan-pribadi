@@ -14,7 +14,7 @@ export type WealthChapter =
   | 'kartu-kredit'
   | 'utang';
 
-export type WalletGroup = 'bank' | 'digital_bank' | 'ewallet' | 'cash';
+export type WalletGroup = 'bank' | 'digital_bank' | 'ewallet' | 'emoney' | 'cash';
 
 export interface GmailAccountProfile {
   uid?: string;
@@ -132,6 +132,32 @@ export interface AutoDepositRule {
   lastProcessedMonth?: string; // YYYY-MM
 }
 
+export interface SubscriptionItem {
+  id: string;
+  name: string;
+  amount: number;
+  cycle: 'monthly' | 'yearly';
+  billingDay: number; // 1 - 31
+  billingMonth?: number; // 1 - 12 (for yearly)
+  categoryId: string;
+  walletId?: string;
+  label: string; // e.g., #Hiburan, #Kerja, #Rumah
+  status: 'active' | 'paused';
+  notes?: string;
+}
+
+export interface ScheduledTransferRule {
+  id: string;
+  title: string;
+  amount: number;
+  dayOfMonth: number; // 1 - 31
+  fromWalletId: string;
+  toWalletId: string;
+  enabled: boolean;
+  lastProcessedMonth?: string; // YYYY-MM
+  notes?: string;
+}
+
 export type InvestmentKind = 'saham' | 'emas' | 'kripto' | 'reksadana';
 
 export interface InvestmentHolding {
@@ -154,6 +180,23 @@ export interface PhysicalAsset {
   notes?: string;
 }
 
+export type CreditCardActionKind =
+  | 'payment'
+  | 'cashout'
+  | 'admin_fee'
+  | 'refund'
+  | 'expense'
+  | 'installment';
+
+export interface CreditCardHistoryEntry {
+  id: string;
+  action: CreditCardActionKind;
+  title: string;
+  amount: number;
+  date: string;
+  walletId?: string;
+}
+
 export interface CreditCardAccount {
   id: string;
   name: string;
@@ -162,6 +205,18 @@ export interface CreditCardAccount {
   currentUsage: number;
   dueDay: number; // 1 - 31
   lastPaidMonth?: string;
+  remindBeforeDue?: boolean;
+  includeInNetWorth?: boolean;
+  history?: CreditCardHistoryEntry[];
+}
+
+export interface QuickTemplateItem {
+  id: string;
+  title: string;
+  type: 'expense' | 'income';
+  amount: number;
+  categoryId: string;
+  walletId?: string;
 }
 
 export interface DebtRecord {
@@ -174,6 +229,7 @@ export interface DebtRecord {
   monthlyInstallment: number;
   dueDate: string;
   notes?: string;
+  includedInNetWorth?: boolean;
 }
 
 export interface CommunityComment {
@@ -224,10 +280,13 @@ export interface WorkspaceData {
   budgets: BudgetLimit[];
   goals: SavingsGoal[];
   autoDeposits: AutoDepositRule[];
+  subscriptions: SubscriptionItem[];
+  scheduledTransfers: ScheduledTransferRule[];
   investments: InvestmentHolding[];
   physicalAssets: PhysicalAsset[];
   creditCards: CreditCardAccount[];
   debts: DebtRecord[];
+  quickTemplates?: QuickTemplateItem[];
   includeDebtInNetWorth: boolean;
   onboardingDismissed: boolean;
   onboardingManualSteps: string[];

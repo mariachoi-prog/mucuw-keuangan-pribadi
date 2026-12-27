@@ -141,6 +141,10 @@ export const WALLET_PRESETS = [
   { name: 'DANA', institution: 'DANA', group: 'ewallet' as const },
   { name: 'OVO', institution: 'OVO', group: 'ewallet' as const },
   { name: 'ShopeePay', institution: 'ShopeePay', group: 'ewallet' as const },
+  { name: 'Flazz BCA', institution: 'BCA E-Money', group: 'emoney' as const },
+  { name: 'e-Money Mandiri', institution: 'Mandiri E-Money', group: 'emoney' as const },
+  { name: 'TapCash BNI', institution: 'BNI E-Money', group: 'emoney' as const },
+  { name: 'Brizzi BRI', institution: 'BRI E-Money', group: 'emoney' as const },
   { name: 'Cash (Tunai)', institution: 'Uang Tunai', group: 'cash' as const },
 ];
 
@@ -266,6 +270,8 @@ export function createEmptyWorkspace(id: string, name: string): WorkspaceData {
     budgets: [],
     goals: [],
     autoDeposits: [],
+    subscriptions: [],
+    scheduledTransfers: [],
     investments: [],
     physicalAssets: [],
     creditCards: [],

@@ -30,6 +30,7 @@ import { Bar } from 'react-chartjs-2';
 import { WALLET_PRESETS } from '../data/defaults';
 import {
   CreditCardAccount,
+  CreditCardActionKind,
   DebtRecord,
   InvestmentHolding,
   InvestmentKind,
@@ -41,6 +42,7 @@ import {
   WorkspaceData,
 } from '../types/tracker';
 import { formatRupiah, formatShortDate, getTodayYMD } from '../utils/format';
+import { CreditCardCarouselSection } from './CreditCardCarouselSection';
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 import { TxModalInitial } from './TransactionModal';
 
@@ -80,6 +82,19 @@ interface ProfileWealthViewProps {
   onToggleRoadmapStep: (stepId: string) => void;
   onSetPaydayDay: (day: number | null) => void;
   onOpenSettings?: () => void;
+  onSelectWalletDetail: (wallet: WalletAccount) => void;
+  onToggleDebtInNetWorth: (debtId: string) => void;
+  onOpenNetBalance: () => void;
+  onToggleCreditCardReminder: (cardId: string) => void;
+  onToggleCreditCardInNetWorth: (cardId: string) => void;
+  onRecordCreditCardAction: (
+    cardId: string,
+    action: CreditCardActionKind,
+    amount: number,
+    title: string,
+    walletId?: string,
+    months?: number,
+  ) => void;
 }
 
 const CHAPTERS: {
@@ -137,8 +152,17 @@ const WALLET_GROUP_META: { group: WalletGroup; title: string; icon: typeof Build
   { group: 'bank', title: 'Bank', icon: Building2 },
   { group: 'digital_bank', title: 'Bank Digital', icon: Landmark },
   { group: 'ewallet', title: 'E-Wallet', icon: Smartphone },
+  { group: 'emoney', title: 'E-Money', icon: CreditCard },
   { group: 'cash', title: 'Cash (Tunai)', icon: Banknote },
 ];
+
+const STACK_CARD_GRADIENT: Record<WalletGroup, string> = {
+  bank: 'from-sky-500 via-blue-500 to-indigo-500',
+  digital_bank: 'from-cyan-400 via-sky-500 to-pink-500',
+  ewallet: 'from-pink-400 via-rose-400 to-fuchsia-500',
+  emoney: 'from-violet-400 via-purple-500 to-sky-500',
+  cash: 'from-emerald-400 via-teal-500 to-sky-500',
+};
 
 export function ProfileWealthView({
   workspace,
@@ -171,8 +195,14 @@ export function ProfileWealthView({
   onToggleRoadmapStep,
   onSetPaydayDay,
   onOpenSettings,
+  onSelectWalletDetail,
+  onToggleDebtInNetWorth,
+  onOpenNetBalance,
+  onToggleCreditCardReminder,
+  onToggleCreditCardInNetWorth,
+  onRecordCreditCardAction,
 }: ProfileWealthViewProps) {
-  // Wallet modals & history
+  // Wallet modals, filter, sort & history
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [editingWallet, setEditingWallet] = useState<WalletAccount | null>(null);
   const [wName, setWName] = useState('');
@@ -180,6 +210,10 @@ export function ProfileWealthView({
   const [wGroup, setWGroup] = useState<WalletGroup>('bank');
   const [wBalance, setWBalance] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [walletFilter, setWalletFilter] = useState<'all' | WalletGroup>('all');
+  const [walletSort, setWalletSort] = useState<'balance_desc' | 'balance_asc' | 'name_asc'>(
+    'balance_desc',
+  );
 
   // Investment modal
   const [invModalOpen, setInvModalOpen] = useState(false);
@@ -660,83 +694,175 @@ export function ProfileWealthView({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {WALLET_GROUP_META.map(({ group, title, icon: GroupIcon }) => {
-                const items = workspace.wallets.filter((w) =>
-                  group === 'bank'
-                    ? w.group === 'bank' ||
-                      !['bank', 'digital_bank', 'ewallet', 'cash'].includes(w.group)
-                    : w.group === group,
-                );
-                if (items.length === 0) return null;
-                const groupSum = items.reduce((s, w) => s + w.balance, 0);
+            (() => {
+              const filtered = workspace.wallets
+                .filter((w) => (walletFilter === 'all' ? true : w.group === walletFilter))
+                .sort((a, b) => {
+                  if (walletSort === 'balance_desc') return b.balance - a.balance;
+                  if (walletSort === 'balance_asc') return a.balance - b.balance;
+                  return a.name.localeCompare(b.name);
+                });
 
-                return (
-                  <div
-                    key={group}
-                    className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-                        <GroupIcon className="w-4 h-4 text-blue-600" />
-                        <span>{title}</span>
-                      </span>
-                      <span className="text-xs font-bold font-num text-slate-900 dark:text-white">
-                        {formatRupiah(groupSum)}
-                      </span>
-                    </div>
+              const bankFilters: { id: 'all' | WalletGroup; label: string }[] = [
+                { id: 'all', label: `Semua (${workspace.wallets.length})` },
+                { id: 'bank', label: 'Bank' },
+                { id: 'digital_bank', label: 'Bank Digital' },
+                { id: 'ewallet', label: 'E-Wallet' },
+                { id: 'emoney', label: 'E-Money' },
+                { id: 'cash', label: 'Tunai' },
+              ];
 
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {items.map((w) => (
-                        <div key={w.id} className="py-2.5 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                              {w.name}
-                            </p>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                              {w.institution}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <span className="text-sm font-bold font-num text-slate-900 dark:text-white mr-1">
-                              {formatRupiah(w.balance)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => onOpenNewTx({ type: 'expense', walletId: w.id })}
-                              title="Catat transaksi dari rekening ini"
-                              className="px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-[11px] font-bold"
-                            >
-                              + Catat
-                            </button>
-                            {!workspace.walletEditLocked && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => openEditWalletModal(w)}
-                                  aria-label={`Edit ${w.name}`}
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onDeleteWallet(w.id)}
-                                  aria-label={`Hapus ${w.name}`}
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
+              return (
+                <div className="space-y-4">
+                  {/* Filter & Sort Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {bankFilters.map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setWalletFilter(f.id)}
+                          className={`min-h-[36px] px-3 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+                            walletFilter === f.id
+                              ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white shadow-xs'
+                              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-pink-300'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
                       ))}
                     </div>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={walletSort}
+                        onChange={(e) =>
+                          setWalletSort(
+                            e.target.value as 'balance_desc' | 'balance_asc' | 'name_asc',
+                          )
+                        }
+                        aria-label="Urutkan dompet"
+                        className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                      >
+                        <option value="balance_desc">Saldo Tertinggi</option>
+                        <option value="balance_asc">Saldo Terendah</option>
+                        <option value="name_asc">Nama A–Z</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={onOpenNetBalance}
+                        className="min-h-[36px] px-3 rounded-xl bg-pink-50 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 text-[11px] font-bold cursor-pointer"
+                      >
+                        Timbangan
+                      </button>
+                    </div>
                   </div>
-                );
-              })}
-            </div>
+
+                  {/* Tumpukan Kartu Dompet (Stacked Cards Deck) */}
+                  {filtered.length === 0 ? (
+                    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500">
+                      Belum ada dompet pada kategori ini.
+                    </div>
+                  ) : (
+                    <div className="max-w-2xl mx-auto pt-1 pb-2">
+                      {filtered.map((w, idx) => {
+                        const groupLabel =
+                          WALLET_GROUP_META.find((m) => m.group === w.group)?.title || 'Dompet';
+                        const gradient = STACK_CARD_GRADIENT[w.group] || STACK_CARD_GRADIENT.bank;
+                        const share =
+                          totalWalletBalance > 0
+                            ? Math.round((Math.max(0, w.balance) / totalWalletBalance) * 100)
+                            : 0;
+                        return (
+                          <div
+                            key={w.id}
+                            className={`relative rounded-3xl p-4 sm:p-5 bg-gradient-to-br ${gradient} text-white shadow-lg border border-white/25 transition-transform duration-200 hover:-translate-y-1.5 hover:z-20 ${
+                              idx > 0 ? '-mt-5 sm:-mt-6' : ''
+                            }`}
+                            style={{ zIndex: idx + 1 }}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <button
+                                type="button"
+                                onClick={() => onSelectWalletDetail(w)}
+                                className="flex-1 text-left cursor-pointer min-w-0"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <span className="px-2 py-0.5 rounded-lg bg-white/20 text-[10px] font-bold">
+                                    {groupLabel}
+                                  </span>
+                                  <span className="text-[10px] font-num text-white/85">
+                                    {share}% dari dompet
+                                  </span>
+                                </div>
+                                <h3 className="font-display text-lg font-extrabold mt-1.5 truncate">
+                                  {w.name}
+                                </h3>
+                                <p className="text-[11px] text-white/80 truncate">
+                                  {w.institution} · Ketuk untuk flip &amp; grafik mutasi
+                                </p>
+                              </button>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                {!workspace.walletEditLocked && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditWalletModal(w)}
+                                      aria-label={`Edit ${w.name}`}
+                                      className="w-8 h-8 rounded-xl bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onDeleteWallet(w.id)}
+                                      aria-label={`Hapus ${w.name}`}
+                                      className="w-8 h-8 rounded-xl bg-white/20 hover:bg-rose-500/80 flex items-center justify-center cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="mt-4 flex items-end justify-between gap-2 pb-2">
+                              <button
+                                type="button"
+                                onClick={() => onSelectWalletDetail(w)}
+                                className="text-left cursor-pointer"
+                              >
+                                <p className="text-[10px] text-white/80 font-semibold">Saldo</p>
+                                <p className="font-num text-xl sm:text-2xl font-extrabold tracking-tight">
+                                  {formatRupiah(w.balance)}
+                                </p>
+                              </button>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenNewTx({ type: 'expense', walletId: w.id })}
+                                  className="min-h-[34px] px-3 rounded-xl bg-white text-slate-900 text-[11px] font-extrabold hover:bg-sky-50 cursor-pointer"
+                                >
+                                  + Catat
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectWalletDetail(w)}
+                                  className="min-h-[34px] px-3 rounded-xl bg-white/20 hover:bg-white/30 text-white text-[11px] font-bold cursor-pointer"
+                                >
+                                  Detail
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           )}
         </section>
       )}
@@ -951,83 +1077,15 @@ export function ProfileWealthView({
             </div>
           </div>
 
-          {workspace.creditCards.length === 0 ? (
-            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-8 text-center space-y-2">
-              <CreditCard className="w-9 h-9 text-purple-500 mx-auto" />
-              <p className="text-sm font-bold text-slate-900 dark:text-white">
-                Belum ada kartu kredit terdaftar
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Pantau tagihan berjalan, batas kredit, dan tanggal jatuh tempo agar terhindar dari denda.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {workspace.creditCards.map((cc) => {
-                const utilPct =
-                  cc.creditLimit > 0
-                    ? Math.min(100, Math.round((cc.currentUsage / cc.creditLimit) * 100))
-                    : 0;
-                return (
-                  <div
-                    key={cc.id}
-                    className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-3"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-semibold text-purple-700 dark:text-purple-300">
-                          {cc.bank} · Jatuh tempo tgl {cc.dueDay}
-                        </p>
-                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                          {cc.name}
-                        </h3>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteCreditCard(cc.id)}
-                        className="p-1.5 text-slate-400 hover:text-rose-500"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs font-num">
-                        <span className="font-bold text-slate-900 dark:text-white">
-                          Tagihan: {formatRupiah(cc.currentUsage)}
-                        </span>
-                        <span className="text-slate-500">
-                          Limit {formatRupiah(cc.creditLimit)} ({utilPct}%)
-                        </span>
-                      </div>
-                      <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            utilPct >= 70 ? 'bg-rose-500' : 'bg-purple-600'
-                          }`}
-                          style={{ width: `${utilPct}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {cc.currentUsage > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPayingCard(cc);
-                          setCcPayAmount(String(cc.currentUsage));
-                          setCcPayWallet(workspace.wallets[0]?.id || '');
-                        }}
-                        className="w-full min-h-[38px] rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-800 dark:text-purple-200 text-xs font-bold hover:bg-purple-100"
-                      >
-                        Bayar Tagihan
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <CreditCardCarouselSection
+            creditCards={workspace.creditCards}
+            wallets={workspace.wallets}
+            onAddCard={() => setCcModalOpen(true)}
+            onDeleteCard={onDeleteCreditCard}
+            onToggleReminder={onToggleCreditCardReminder}
+            onToggleInNetWorth={onToggleCreditCardInNetWorth}
+            onRecordAction={onRecordCreditCardAction}
+          />
         </section>
       )}
 
@@ -1172,19 +1230,32 @@ export function ProfileWealthView({
                     </div>
 
                     {d.remainingAmount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPayingDebt(d);
-                          setDebtPayAmt(
-                            String(d.monthlyInstallment > 0 ? d.monthlyInstallment : d.remainingAmount),
-                          );
-                          setDebtPayWallet(workspace.wallets[0]?.id || '');
-                        }}
-                        className="w-full min-h-[38px] rounded-xl bg-pink-50 dark:bg-pink-950/50 text-pink-800 dark:text-pink-200 text-xs font-bold hover:bg-pink-100"
-                      >
-                        {d.kind === 'debt' ? 'Catat Bayar Cicilan' : 'Catat Pelunasan Masuk'}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPayingDebt(d);
+                            setDebtPayAmt(
+                              String(d.monthlyInstallment > 0 ? d.monthlyInstallment : d.remainingAmount),
+                            );
+                            setDebtPayWallet(workspace.wallets[0]?.id || '');
+                          }}
+                          className="flex-1 min-h-[38px] rounded-xl bg-pink-50 dark:bg-pink-950/50 text-pink-800 dark:text-pink-200 text-xs font-bold hover:bg-pink-100 cursor-pointer"
+                        >
+                          {d.kind === 'debt' ? 'Catat Bayar Cicilan' : 'Catat Pelunasan Masuk'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onToggleDebtInNetWorth(d.id)}
+                          className={`min-h-[38px] px-3 rounded-xl text-[11px] font-bold transition cursor-pointer shrink-0 ${
+                            d.includedInNetWorth !== false
+                              ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300'
+                              : 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+                          }`}
+                        >
+                          {d.includedInNetWorth !== false ? 'Ditimbang' : '+ Timbang'}
+                        </button>
+                      </div>
                     )}
                   </div>
                 );
@@ -1262,6 +1333,7 @@ export function ProfileWealthView({
                     <option value="bank">Bank</option>
                     <option value="digital_bank">Bank Digital</option>
                     <option value="ewallet">E-Wallet</option>
+                    <option value="emoney">E-Money</option>
                     <option value="cash">Cash (Tunai)</option>
                   </select>
                 </div>

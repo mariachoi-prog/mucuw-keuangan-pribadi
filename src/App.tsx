@@ -10,13 +10,16 @@ import { FirebaseConfigModal } from './components/FirebaseConfigModal';
 import { GmailAuthScreen } from './components/GmailAuthScreen';
 import { HeaderModals } from './components/HeaderModals';
 import { HealthView } from './components/HealthView';
+import { NetBalanceModal } from './components/NetBalanceModal';
 import { PlanView } from './components/PlanView';
 import { ProfileWealthView } from './components/ProfileWealthView';
+import { QuickTemplatesModal, SplitBillModal } from './components/QuickToolsModals';
 import { TopBar } from './components/TopBar';
 import { TransactionModal, TxModalInitial } from './components/TransactionModal';
 import { TransactionsView } from './components/TransactionsView';
+import { WalletDetailFlipModal } from './components/WalletDetailFlipModal';
 import { useTrackerStore } from './hooks/useTrackerStore';
-import { MainTab, TransactionItem, WealthChapter } from './types/tracker';
+import { MainTab, TransactionItem, WalletAccount, WealthChapter } from './types/tracker';
 
 export default function App() {
   const store = useTrackerStore();
@@ -39,6 +42,10 @@ export default function App() {
   const [quickAiMode, setQuickAiMode] = useState<'voice' | 'chat'>('voice');
 
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [netBalanceOpen, setNetBalanceOpen] = useState(false);
+  const [selectedWalletDetail, setSelectedWalletDetail] = useState<WalletAccount | null>(null);
+  const [oneTapOpen, setOneTapOpen] = useState(false);
+  const [splitBillOpen, setSplitBillOpen] = useState(false);
 
   useEffect(() => {
     if (
@@ -191,6 +198,8 @@ export default function App() {
             onOpenNewTx={openNewTx}
             onEditTx={openEditTx}
             onNavigateTab={handleNavigateTab}
+            onOpenNetBalance={() => setNetBalanceOpen(true)}
+            onSelectWalletDetail={(w) => setSelectedWalletDetail(w)}
           />
         )}
 
@@ -219,6 +228,17 @@ export default function App() {
             onToggleAutoDeposit={store.toggleAutoDeposit}
             onDeleteAutoDeposit={store.deleteAutoDeposit}
             onRunAutoDepositNow={store.runAutoDepositNow}
+            onAddSubscription={store.addSubscription}
+            onToggleSubscriptionStatus={store.toggleSubscriptionStatus}
+            onDeleteSubscription={store.deleteSubscription}
+            onRecordSubscriptionPayment={store.recordSubscriptionPayment}
+            onAddScheduledTransfer={store.addScheduledTransfer}
+            onToggleScheduledTransfer={store.toggleScheduledTransfer}
+            onDeleteScheduledTransfer={store.deleteScheduledTransfer}
+            onRunScheduledTransferNow={store.runScheduledTransferNow}
+            onToggleDebtInNetWorth={store.toggleDebtInNetWorth}
+            onOpenNetBalance={() => setNetBalanceOpen(true)}
+            onNavigateTab={handleNavigateTab}
           />
         )}
 
@@ -267,6 +287,12 @@ export default function App() {
             onToggleRoadmapStep={store.toggleRoadmapStep}
             onSetPaydayDay={store.setPaydayDay}
             onOpenSettings={() => setHeaderModal('settings')}
+            onSelectWalletDetail={(w) => setSelectedWalletDetail(w)}
+            onToggleDebtInNetWorth={store.toggleDebtInNetWorth}
+            onOpenNetBalance={() => setNetBalanceOpen(true)}
+            onToggleCreditCardReminder={store.toggleCreditCardReminder}
+            onToggleCreditCardInNetWorth={store.toggleCreditCardInNetWorth}
+            onRecordCreditCardAction={store.recordCreditCardAction}
           />
         )}
 
@@ -294,6 +320,8 @@ export default function App() {
         onOpenQuickAdd={() => openNewTx({ type: 'expense' })}
         onOpenAiScan={() => openAiScan()}
         onOpenVoiceInput={() => openQuickAi('voice')}
+        onOpenOneTap={() => setOneTapOpen(true)}
+        onOpenSplitBill={() => setSplitBillOpen(true)}
         onOpenAiAssistant={() => setAssistantOpen(true)}
       />
 
@@ -315,6 +343,51 @@ export default function App() {
         onDelete={store.deleteTransaction}
         onQuickAddWallet={store.addWallet}
         onSwitchToAiScan={() => openAiScan()}
+      />
+
+      <NetBalanceModal
+        open={netBalanceOpen}
+        onClose={() => setNetBalanceOpen(false)}
+        workspace={store.workspace}
+        totalWalletBalance={store.derived.totalWalletBalance}
+        totalInvestmentValue={store.derived.totalInvestmentValue}
+        totalPhysicalAssets={store.derived.totalPhysicalAssets}
+        totalCreditCardDebt={store.derived.totalCreditCardDebt}
+        onToggleDebtInNetWorth={store.toggleDebtInNetWorth}
+        onOpenManageAssets={() => handleNavigateTab('profil', 'rekening')}
+      />
+
+      <WalletDetailFlipModal
+        wallet={
+          selectedWalletDetail
+            ? store.workspace.wallets.find((w) => w.id === selectedWalletDetail.id) ||
+              selectedWalletDetail
+            : null
+        }
+        transactions={store.workspace.transactions}
+        allWallets={store.workspace.wallets}
+        categories={store.categories}
+        onClose={() => setSelectedWalletDetail(null)}
+        onOpenNewTx={openNewTx}
+        onEditTx={openEditTx}
+      />
+
+      <QuickTemplatesModal
+        open={oneTapOpen}
+        onClose={() => setOneTapOpen(false)}
+        templates={store.workspace.quickTemplates || []}
+        wallets={store.workspace.wallets}
+        categories={store.categories}
+        onAddTemplate={store.addQuickTemplate}
+        onDeleteTemplate={store.deleteQuickTemplate}
+        onRunTemplate={store.addTransaction}
+      />
+
+      <SplitBillModal
+        open={splitBillOpen}
+        onClose={() => setSplitBillOpen(false)}
+        wallets={store.workspace.wallets}
+        onSaveShare={store.addTransaction}
       />
 
       <AiReceiptScannerModal

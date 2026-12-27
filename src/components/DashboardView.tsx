@@ -27,6 +27,7 @@ import {
   Mic,
   Plus,
   RefreshCw,
+  Scale,
   Smartphone,
   Sparkles,
   Store,
@@ -58,6 +59,7 @@ import {
   toMonthKey,
 } from '../utils/format';
 import { CategoryIcon } from './CategoryIcon';
+import { DailyAllowanceCard } from './DailyAllowanceCard';
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 import { TxModalInitial } from './TransactionModal';
 
@@ -104,12 +106,15 @@ interface DashboardViewProps {
   onOpenNewTx: (initial?: TxModalInitial) => void;
   onEditTx: (tx: TransactionItem) => void;
   onNavigateTab: (tab: MainTab, wealthChapter?: WealthChapter) => void;
+  onOpenNetBalance: () => void;
+  onSelectWalletDetail: (wallet: WalletAccount) => void;
 }
 
 const WALLET_GROUP_LABEL: Record<WalletGroup, string> = {
   bank: 'Bank',
   digital_bank: 'Bank Digital',
   ewallet: 'E-Wallet',
+  emoney: 'E-Money',
   cash: 'Tunai',
 };
 
@@ -117,6 +122,7 @@ function WalletGroupBadgeIcon({ group }: { group: WalletGroup }) {
   if (group === 'bank') return <Building2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />;
   if (group === 'digital_bank') return <Landmark className="w-4 h-4 text-pink-500 dark:text-pink-400" />;
   if (group === 'ewallet') return <Smartphone className="w-4 h-4 text-sky-500 dark:text-sky-300" />;
+  if (group === 'emoney') return <Sparkles className="w-4 h-4 text-violet-500 dark:text-violet-300" />;
   return <Banknote className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
 }
 
@@ -144,6 +150,8 @@ export function DashboardView({
   onOpenNewTx,
   onEditTx,
   onNavigateTab,
+  onOpenNetBalance,
+  onSelectWalletDetail,
 }: DashboardViewProps) {
   const now = new Date();
   const [periodRange, setPeriodRange] = useState<PeriodRange>('bulan');
@@ -791,6 +799,206 @@ export function DashboardView({
         </>
       )}
 
+      {/* Kartu Jatah Hari Ini (Simple & Pro) + Aset/Kekayaan Bersih & AI Insight (khusus Pro) */}
+      {simpleMode ? (
+        <DailyAllowanceCard
+          workspace={workspace}
+          compact
+        />
+      ) : (
+        <>
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            <DailyAllowanceCard
+              workspace={workspace}
+              onManageBudget={() => onNavigateTab('rencana')}
+            />
+
+            {(() => {
+              const bankSum = workspace.wallets
+                .filter((w) => w.group === 'bank' || w.group === 'digital_bank')
+                .reduce((s, w) => s + Math.max(0, w.balance), 0);
+              const ewalletSum = workspace.wallets
+                .filter((w) => w.group === 'ewallet')
+                .reduce((s, w) => s + Math.max(0, w.balance), 0);
+              const emoneySum = workspace.wallets
+                .filter((w) => w.group === 'emoney')
+                .reduce((s, w) => s + Math.max(0, w.balance), 0);
+              const cashSum = workspace.wallets
+                .filter((w) => w.group === 'cash')
+                .reduce((s, w) => s + Math.max(0, w.balance), 0);
+              const totalAssetAll = bankSum + ewalletSum + emoneySum + totalInvestmentValue + cashSum;
+              const denom = Math.max(1, totalAssetAll);
+              const segs = [
+                { label: 'Bank', value: bankSum, color: 'bg-sky-500' },
+                { label: 'E-Wallet', value: ewalletSum, color: 'bg-pink-500' },
+                { label: 'E-Money', value: emoneySum, color: 'bg-violet-500' },
+                { label: 'Investasi', value: totalInvestmentValue, color: 'bg-emerald-500' },
+                { label: 'Tunai', value: cashSum, color: 'bg-amber-400' },
+              ];
+              return (
+                <div className="glossy-card rounded-2xl p-4 sm:p-5 space-y-3 flex flex-col justify-between">
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-bold text-pink-600 dark:text-pink-400 inline-flex items-center gap-1">
+                          <Scale className="w-3.5 h-3.5" />
+                          Aset &amp; Kekayaan Bersih
+                        </p>
+                        <p className="font-num text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-0.5">
+                          {formatRupiah(totalAssetAll)}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Net Balance:{' '}
+                          <strong className="font-num text-sky-700 dark:text-sky-300">
+                            {formatRupiah(netWorth)}
+                          </strong>
+                        </p>
+                      </div>
+                      <div className="flex flex-col sm:flex-row gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={onOpenNetBalance}
+                          className="min-h-[38px] px-3 rounded-xl bg-gradient-to-r from-sky-500 to-pink-500 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer shadow-xs"
+                        >
+                          <Scale className="w-3.5 h-3.5" />
+                          Timbangan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onNavigateTab('profil', 'rekening')}
+                          className="min-h-[38px] px-3 rounded-xl bg-sky-50 dark:bg-slate-800 text-sky-700 dark:text-sky-300 text-[11px] font-bold cursor-pointer"
+                        >
+                          Kelola Aset
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="h-3 rounded-full overflow-hidden flex bg-slate-100 dark:bg-slate-800">
+                      {segs.map((s) => {
+                        const pct = (s.value / denom) * 100;
+                        if (pct <= 0) return null;
+                        return (
+                          <div
+                            key={s.label}
+                            className={`${s.color} h-full`}
+                            style={{ width: `${pct}%` }}
+                            title={`${s.label}: ${formatRupiah(s.value)} (${Math.round(pct)}%)`}
+                          />
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-600 dark:text-slate-300">
+                      {segs.map((s) => (
+                        <span key={s.label} className="inline-flex items-center gap-1">
+                          <span className={`w-2 h-2 rounded-full ${s.color}`} />
+                          {s.label}{' '}
+                          <strong className="font-num">
+                            {totalAssetAll > 0 ? `${Math.round((s.value / denom) * 100)}%` : '0%'}
+                          </strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {workspace.wallets.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      {workspace.wallets.map((w) => {
+                        const pct =
+                          totalAssetAll > 0
+                            ? Math.round((Math.max(0, w.balance) / denom) * 100)
+                            : 0;
+                        return (
+                          <button
+                            key={w.id}
+                            type="button"
+                            onClick={() => onSelectWalletDetail(w)}
+                            className="px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-800/70 hover:bg-sky-50 dark:hover:bg-slate-700 border border-slate-200/70 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            {w.name}{' '}
+                            <span className="font-num text-pink-600 dark:text-pink-400">{pct}%</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </section>
+
+          {/* AI Insight Card: Temuan Kucing Hari Ini + Pintasan Duel Dompet & Komunitas */}
+          {(() => {
+            const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+            const monthExp = workspace.transactions.filter(
+              (t) => t.type === 'expense' && t.date.startsWith(currentMonthKey),
+            );
+            const byDay = [0, 0, 0, 0, 0, 0, 0];
+            monthExp.forEach((t) => {
+              const dt = new Date(t.date);
+              if (!Number.isNaN(dt.getTime())) byDay[dt.getDay()] += t.amount;
+            });
+            const maxDayVal = Math.max(...byDay);
+            const maxDayName = DAY_NAMES[byDay.indexOf(maxDayVal)];
+
+            let hotBudgetMsg = '';
+            workspace.budgets.forEach((b) => {
+              if (hotBudgetMsg || b.limitAmount <= 0) return;
+              const spent = monthExp
+                .filter((t) => t.categoryId === b.categoryId)
+                .reduce((s, t) => s + t.amount, 0);
+              const pct = Math.round((spent / b.limitAmount) * 100);
+              if (pct >= 65) {
+                const cName = categories.find((c) => c.id === b.categoryId)?.name || 'Kategori';
+                hotBudgetMsg = `Pos ${cName} sudah terpakai ${pct}% bulan ini.`;
+              }
+            });
+
+            const insightText =
+              monthExp.length === 0
+                ? 'Catat beberapa transaksi minggu ini agar Meong bisa menemukan hari belanja paling hemat & borosmu!'
+                : hotBudgetMsg ||
+                  `${maxDayName} paling ramai bulan ini (${formatRupiah(maxDayVal)}). Yuk pantau agar akhir bulan tetap lega!`;
+
+            return (
+              <section className="rounded-3xl bg-gradient-to-r from-sky-100/90 via-white to-pink-100/90 dark:from-sky-950/50 dark:via-slate-900 dark:to-pink-950/45 border border-pink-200/80 dark:border-pink-900/40 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                  <KawaiiCatMascot
+                    variant="coach"
+                    alt="Temuan Kucing Hari Ini"
+                    className="w-13 h-13 rounded-2xl shrink-0"
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="inline-flex items-center gap-1 text-[11px] font-extrabold text-pink-600 dark:text-pink-300">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Temuan Kucing Hari Ini
+                    </p>
+                    <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 leading-snug">
+                      {insightText}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('komunitas')}
+                    className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-pink-500 text-white text-xs font-bold cursor-pointer shadow-xs"
+                  >
+                    Duel Dompet / Tantangan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('komunitas')}
+                    className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 text-sky-700 dark:text-sky-300 text-xs font-bold cursor-pointer"
+                  >
+                    Komunitas
+                  </button>
+                </div>
+              </section>
+            );
+          })()}
+        </>
+      )}
+
       {/* Daftar Semua Dompet & Rekening Aktif (Tampil di Mode SIMPLE & Mode PRO, Tanpa Batas) */}
       <section className="rounded-3xl glossy-card p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -868,6 +1076,7 @@ export function DashboardView({
                 <option value="bank">Bank</option>
                 <option value="digital_bank">Bank Digital</option>
                 <option value="ewallet">E-Wallet</option>
+                <option value="emoney">E-Money</option>
                 <option value="cash">Cash (Tunai)</option>
               </select>
               <input
@@ -929,7 +1138,11 @@ export function DashboardView({
                 key={w.id}
                 className="p-3.5 rounded-2xl bg-gradient-to-br from-white via-[#F7FBFF] to-[#FDF4FA] dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/80 border border-sky-100 dark:border-pink-950/50 space-y-2.5"
               >
-                <div className="flex items-center justify-between gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onSelectWalletDetail(w)}
+                  className="w-full flex items-center justify-between gap-2.5 text-left hover:opacity-85 transition cursor-pointer"
+                >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#BAE6FD]/60 to-[#FBCFE8]/60 dark:from-sky-950/60 dark:to-pink-950/60 flex items-center justify-center shrink-0">
                       <WalletGroupBadgeIcon group={w.group} />
@@ -946,7 +1159,7 @@ export function DashboardView({
                   <p className="text-xs sm:text-sm font-extrabold font-num text-slate-900 dark:text-white shrink-0">
                     {formatRupiah(w.balance)}
                   </p>
-                </div>
+                </button>
 
                 {/* Tombol Cepat + Catat & Pindah Saldo */}
                 <div className="flex items-center gap-1.5 pt-1 border-t border-sky-100/70 dark:border-slate-700/70">

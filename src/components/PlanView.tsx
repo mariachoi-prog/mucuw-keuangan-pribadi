@@ -1,21 +1,36 @@
 import {
   ArrowRight,
   CalendarClock,
+  CreditCard,
+  HandCoins,
   PiggyBank,
   Play,
   Plus,
   Quote,
   RefreshCw,
+  Repeat,
+  Scale,
   ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { FINANCE_QUOTES } from '../data/defaults';
-import { AutoDepositRule, CategoryItem, SavingsGoal, WorkspaceData } from '../types/tracker';
+import {
+  AutoDepositRule,
+  CategoryItem,
+  MainTab,
+  SavingsGoal,
+  ScheduledTransferRule,
+  SubscriptionItem,
+  WealthChapter,
+  WorkspaceData,
+} from '../types/tracker';
 import { formatRupiah, formatShortDate, getTodayYMD, toMonthKey } from '../utils/format';
 import { CategoryIcon } from './CategoryIcon';
+import { DailyAllowanceCard } from './DailyAllowanceCard';
 import { PawPrintIcon } from './PawAccent';
+import { SubscriptionsTransfersSection } from './SubscriptionsTransfersSection';
 
 interface PlanViewProps {
   workspace: WorkspaceData;
@@ -29,6 +44,17 @@ interface PlanViewProps {
   onToggleAutoDeposit: (ruleId: string) => void;
   onDeleteAutoDeposit: (ruleId: string) => void;
   onRunAutoDepositNow: (ruleId: string) => void;
+  onAddSubscription: (input: Omit<SubscriptionItem, 'id'>) => void;
+  onToggleSubscriptionStatus: (subId: string) => void;
+  onDeleteSubscription: (subId: string) => void;
+  onRecordSubscriptionPayment: (subId: string, walletId?: string) => void;
+  onAddScheduledTransfer: (input: Omit<ScheduledTransferRule, 'id' | 'lastProcessedMonth'>) => void;
+  onToggleScheduledTransfer: (ruleId: string) => void;
+  onDeleteScheduledTransfer: (ruleId: string) => void;
+  onRunScheduledTransferNow: (ruleId: string) => void;
+  onToggleDebtInNetWorth: (debtId: string) => void;
+  onOpenNetBalance: () => void;
+  onNavigateTab: (tab: MainTab, chapter?: WealthChapter) => void;
 }
 
 export function PlanView({
@@ -43,7 +69,22 @@ export function PlanView({
   onToggleAutoDeposit,
   onDeleteAutoDeposit,
   onRunAutoDepositNow,
+  onAddSubscription,
+  onToggleSubscriptionStatus,
+  onDeleteSubscription,
+  onRecordSubscriptionPayment,
+  onAddScheduledTransfer,
+  onToggleScheduledTransfer,
+  onDeleteScheduledTransfer,
+  onRunScheduledTransferNow,
+  onToggleDebtInNetWorth,
+  onOpenNetBalance,
+  onNavigateTab,
 }: PlanViewProps) {
+  const [planTab, setPlanTab] = useState<'anggaran' | 'celengan' | 'utang' | 'tagihan' | 'langganan'>(
+    'anggaran',
+  );
+  const [budgetViewMode, setBudgetViewMode] = useState<'calendar' | 'segmented'>('calendar');
   const [quoteIdx, setQuoteIdx] = useState(0);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
@@ -179,101 +220,237 @@ export function PlanView({
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-        {/* Kartu Anggaran (Budgeting) */}
-        <section className="rounded-3xl bg-gradient-to-br from-sky-100/80 via-white/95 to-blue-50/90 dark:from-sky-950/60 dark:via-slate-900 dark:to-indigo-950/40 border border-sky-200/80 dark:border-sky-900/60 p-5 shadow-sm space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                Anggaran Bulanan
-              </h2>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                Kendalikan batas pengeluaran tiap kategori agar arus kas tetap positif
-              </p>
+      {/* 5-Tab Bar: Anggaran · Celengan · Utang · Tagihan · Langganan */}
+      <nav
+        aria-label="Tab Perencanaan"
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
+      >
+        {(
+          [
+            { id: 'anggaran', label: 'Anggaran', icon: ShieldCheck },
+            { id: 'celengan', label: 'Celengan', icon: PiggyBank },
+            { id: 'utang', label: 'Utang', icon: HandCoins },
+            { id: 'tagihan', label: 'Tagihan', icon: CalendarClock },
+            { id: 'langganan', label: 'Langganan', icon: Repeat },
+          ] as const
+        ).map(({ id, label, icon: Icon }) => {
+          const active = planTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setPlanTab(id)}
+              className={`min-h-[42px] px-4 rounded-2xl text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 transition cursor-pointer ${
+                active
+                  ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white shadow-sm'
+                  : 'glossy-card text-slate-600 dark:text-slate-300 hover:text-pink-600'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* TAB: ANGGARAN (Jatah Hari Ini + 2-View Pacing Tracker) */}
+      {planTab === 'anggaran' && (
+        <div className="space-y-4">
+          <DailyAllowanceCard
+            workspace={workspace}
+            onManageBudget={() => setBudgetModalOpen(true)}
+          />
+
+          <section className="rounded-3xl bg-gradient-to-br from-sky-100/80 via-white/95 to-blue-50/90 dark:from-sky-950/60 dark:via-slate-900 dark:to-indigo-950/40 border border-sky-200/80 dark:border-sky-900/60 p-5 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  Anggaran per Kategori
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                  Pantau ritme belanja harian dibandingkan tanggal kalender bulan ini
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-1 rounded-xl bg-white/80 dark:bg-slate-800 p-1 border border-sky-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setBudgetViewMode('calendar')}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    budgetViewMode === 'calendar'
+                      ? 'bg-sky-500 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Garis Waktu Kalender
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBudgetViewMode('segmented')}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    budgetViewMode === 'segmented'
+                      ? 'bg-pink-500 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Bar Segmen
+                </button>
+              </div>
             </div>
-            <span className="w-9 h-9 rounded-xl bg-white/80 dark:bg-slate-800 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5" />
-            </span>
-          </div>
 
-          <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 bg-white/70 dark:bg-slate-900/60 rounded-xl p-3.5 border border-blue-100 dark:border-slate-800">
-            <li>• Terapkan aturan 50/30/20 (50% kebutuhan, 30% keinginan, 20% tabungan).</li>
-            <li>• Pantau batas pengeluaran mingguan sebelum kategori mendekati 80%.</li>
-          </ul>
+            {workspace.budgets.length === 0 ? (
+              <div className="p-4 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-blue-100 dark:border-slate-800 text-center space-y-1.5">
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Belum ada batas anggaran aktif
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Atur batas pengeluaran pertamamu per kategori.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {workspace.budgets.map((b) => {
+                  const cat = categories.find((c) => c.id === b.categoryId);
+                  const spent = spentByCategory.get(b.categoryId) || 0;
+                  const pctRaw = b.limitAmount > 0 ? (spent / b.limitAmount) * 100 : 0;
+                  const pct = Math.min(100, Math.round(pctRaw));
+                  const over = spent > b.limitAmount;
 
-          {workspace.budgets.length === 0 ? (
-            <div className="p-4 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-blue-100 dark:border-slate-800 text-center space-y-1.5">
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Belum ada batas anggaran aktif
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Atur batas pengeluaran pertamamu per kategori.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {workspace.budgets.map((b) => {
-                const cat = categories.find((c) => c.id === b.categoryId);
-                const spent = spentByCategory.get(b.categoryId) || 0;
-                const pct = b.limitAmount > 0 ? Math.min(100, Math.round((spent / b.limitAmount) * 100)) : 0;
-                const over = spent > b.limitAmount;
+                  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+                  const todayDay = now.getDate();
+                  const calendarPct = Math.round((todayDay / daysInMonth) * 100);
+                  const expectedSpentDays =
+                    b.limitAmount > 0 ? Math.round((spent / b.limitAmount) * daysInMonth) : 0;
+                  const diffDays = expectedSpentDays - todayDay;
+                  const pacingText =
+                    diffDays > 1
+                      ? `Lebih cepat ${diffDays} hari`
+                      : diffDays < -1
+                        ? `Hemat ${Math.abs(diffDays)} hari`
+                        : 'Sesuai kalender';
+                  const pacingTone =
+                    over || diffDays > 2
+                      ? 'text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50'
+                      : diffDays < -1
+                        ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50'
+                        : 'text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/50';
 
-                return (
-                  <div
-                    key={b.id}
-                    className="p-3.5 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-blue-100 dark:border-slate-800 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
-                        <span
-                          className={`w-6 h-6 rounded-lg flex items-center justify-center ${
-                            cat?.bgClass || 'bg-slate-100'
-                          } ${cat?.colorClass || 'text-slate-600'}`}
-                        >
-                          <CategoryIcon icon={cat?.icon || 'wallet'} emoji={cat?.emoji} className="w-3.5 h-3.5" />
+                  const totalSegments = 12;
+                  const filledSegments = Math.min(
+                    totalSegments,
+                    Math.round((pct / 100) * totalSegments),
+                  );
+
+                  return (
+                    <div
+                      key={b.id}
+                      className="p-3.5 rounded-2xl bg-white/95 dark:bg-slate-900/90 border border-blue-100 dark:border-slate-800 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white min-w-0">
+                          <span
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                              cat?.bgClass || 'bg-slate-100'
+                            } ${cat?.colorClass || 'text-slate-600'}`}
+                          >
+                            <CategoryIcon
+                              icon={cat?.icon || 'wallet'}
+                              emoji={cat?.emoji}
+                              className="w-3.5 h-3.5"
+                            />
+                          </span>
+                          <span className="truncate">{cat?.name || 'Kategori'}</span>
                         </span>
-                        <span>{cat?.name || 'Kategori'}</span>
-                      </span>
-                      <span
-                        className={`text-xs font-bold font-num ${
-                          over
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : 'text-slate-700 dark:text-slate-200'
-                        }`}
-                      >
-                        {formatRupiah(spent)} / {formatRupiah(b.limitAmount)}
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          over
-                            ? 'bg-rose-500'
-                            : pct >= 80
-                              ? 'bg-amber-500'
-                              : 'bg-blue-600'
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-lg shrink-0 ${pacingTone}`}
+                        >
+                          {pacingText}
+                        </span>
+                      </div>
 
-          <button
-            type="button"
-            onClick={() => setBudgetModalOpen(true)}
-            className="w-full min-h-[44px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-md shadow-sky-500/20 transition-all"
-          >
-            <PawPrintIcon className="w-3.5 h-3.5 text-white" />
-            <span>Kelola Anggaran</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </section>
+                      <div className="flex items-center justify-between text-xs font-num">
+                        <span
+                          className={`font-extrabold ${
+                            over
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-slate-800 dark:text-slate-100'
+                          }`}
+                        >
+                          {formatRupiah(spent)}
+                        </span>
+                        <span className="text-slate-500 dark:text-slate-400">
+                          / {formatRupiah(b.limitAmount)} ({pct}%)
+                        </span>
+                      </div>
 
-        {/* Kartu Target Tabungan (Savings Goals) */}
+                      {budgetViewMode === 'calendar' ? (
+                        <div className="space-y-1">
+                          <div className="relative h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-visible">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                over
+                                  ? 'bg-rose-500'
+                                  : pct >= 80
+                                    ? 'bg-amber-400'
+                                    : 'bg-emerald-500'
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                            {/* Today marker line */}
+                            <div
+                              title={`Posisi hari ini: tgl ${todayDay}`}
+                              className="absolute -top-1 bottom-[-4px] w-0.5 bg-slate-900 dark:bg-white rounded-full"
+                              style={{ left: `${calendarPct}%` }}
+                            />
+                          </div>
+                          <div className="flex justify-between text-[10px] text-slate-400 font-num">
+                            <span>Tgl 1</span>
+                            <span className="text-slate-600 dark:text-slate-300 font-semibold">
+                              Hari ini: tgl {todayDay}
+                            </span>
+                            <span>Tgl {daysInMonth}</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-12 gap-1" aria-label={`Progres ${pct}%`}>
+                          {Array.from({ length: totalSegments }, (_, segIdx) => {
+                            const filled = segIdx < filledSegments;
+                            const color = over
+                              ? 'bg-rose-500'
+                              : pct >= 80
+                                ? 'bg-amber-400'
+                                : 'bg-emerald-500';
+                            return (
+                              <span
+                                key={segIdx}
+                                className={`h-3 rounded-sm transition-colors ${
+                                  filled ? color : 'bg-slate-200 dark:bg-slate-700'
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setBudgetModalOpen(true)}
+              className="w-full min-h-[44px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-md shadow-sky-500/20 transition-all cursor-pointer"
+            >
+              <PawPrintIcon className="w-3.5 h-3.5 text-white" />
+              <span>Kelola Anggaran</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </section>
+        </div>
+      )}
+
+      {/* TAB: CELENGAN (Target Tabungan) */}
+      {planTab === 'celengan' && (
         <section className="rounded-3xl bg-gradient-to-br from-pink-100/80 via-white/95 to-fuchsia-50/90 dark:from-pink-950/50 dark:via-slate-900 dark:to-purple-950/40 border border-pink-200/80 dark:border-pink-900/60 p-5 shadow-sm space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -367,10 +544,132 @@ export function PlanView({
             <ArrowRight className="w-4 h-4" />
           </button>
         </section>
-      </div>
+      )}
 
-      {/* Kartu Pemasukan Otomatis (Auto-Deposit) */}
-      <section className="rounded-2xl bg-gradient-to-br from-emerald-50 via-teal-50/70 to-sky-50 dark:from-emerald-950/50 dark:via-slate-900 dark:to-teal-950/40 border border-emerald-200/70 dark:border-emerald-900/60 p-5 shadow-xs space-y-4">
+      {/* TAB: UTANG & PIUTANG */}
+      {planTab === 'utang' && (
+        <section className="space-y-4">
+          <div className="glossy-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <HandCoins className="w-5 h-5 text-pink-500" />
+                Ringkasan Utang &amp; Piutang
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Aktifkan atau turunkan item dari timbangan Kekayaan Bersih kapan saja
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenNetBalance}
+                className="min-h-[40px] px-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-pink-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Scale className="w-4 h-4" />
+                Timbangan
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('profil', 'utang')}
+                className="min-h-[40px] px-3.5 rounded-xl bg-pink-50 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 text-xs font-bold cursor-pointer"
+              >
+                Kelola Lengkap →
+              </button>
+            </div>
+          </div>
+
+          {workspace.debts.length === 0 ? (
+            <div className="glossy-card rounded-2xl p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              Belum ada catatan utang atau piutang. Klik <strong>Kelola Lengkap</strong> untuk menambahkan.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {workspace.debts.map((d) => {
+                const included = d.includedInNetWorth !== false;
+                return (
+                  <div key={d.id} className="glossy-card rounded-2xl p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className={`text-[11px] font-bold ${d.kind === 'debt' ? 'text-pink-600' : 'text-emerald-600'}`}>
+                          {d.kind === 'debt' ? 'Utang' : 'Piutang'} · {d.counterparty}
+                        </p>
+                        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{d.title}</h3>
+                        <p className="text-[11px] text-slate-500">Jatuh tempo {formatShortDate(d.dueDate)}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onToggleDebtInNetWorth(d.id)}
+                        className={`min-h-[34px] px-3 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 ${
+                          included
+                            ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300'
+                            : 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+                        }`}
+                      >
+                        {included ? 'Ditimbang' : '+ Timbang'}
+                      </button>
+                    </div>
+                    <p className="font-num text-base font-extrabold text-slate-900 dark:text-white">
+                      Sisa: {formatRupiah(d.remainingAmount)}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB: TAGIHAN (Kartu Kredit + Auto-Deposit + Transfer Terjadwal) */}
+      {planTab === 'tagihan' && (
+        <div className="space-y-5">
+          {workspace.creditCards.length > 0 && (
+            <section className="glossy-card rounded-3xl p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-violet-500" />
+                  Tagihan Kartu Kredit Aktif
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('profil', 'kartu-kredit')}
+                  className="text-xs font-bold text-pink-600 dark:text-pink-400 hover:underline cursor-pointer"
+                >
+                  Bayar di Profil →
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {workspace.creditCards.map((cc) => (
+                  <div
+                    key={cc.id}
+                    className="p-3.5 rounded-2xl bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200/70 dark:border-violet-900/40"
+                  >
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">{cc.name}</p>
+                    <p className="text-[11px] text-slate-500">Jatuh tempo tgl {cc.dueDay}</p>
+                    <p className="font-num text-sm font-extrabold text-violet-700 dark:text-violet-300 mt-1">
+                      {formatRupiah(cc.currentUsage)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <SubscriptionsTransfersSection
+            workspace={workspace}
+            categories={categories}
+            mode="transfers"
+            onAddSubscription={onAddSubscription}
+            onToggleSubscriptionStatus={onToggleSubscriptionStatus}
+            onDeleteSubscription={onDeleteSubscription}
+            onRecordSubscriptionPayment={onRecordSubscriptionPayment}
+            onAddScheduledTransfer={onAddScheduledTransfer}
+            onToggleScheduledTransfer={onToggleScheduledTransfer}
+            onDeleteScheduledTransfer={onDeleteScheduledTransfer}
+            onRunScheduledTransferNow={onRunScheduledTransferNow}
+          />
+
+          {/* Kartu Pemasukan Otomatis (Auto-Deposit) */}
+          <section className="rounded-2xl bg-gradient-to-br from-emerald-50 via-teal-50/70 to-sky-50 dark:from-emerald-950/50 dark:via-slate-900 dark:to-teal-950/40 border border-emerald-200/70 dark:border-emerald-900/60 p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <span className="w-10 h-10 rounded-xl bg-white/80 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -472,8 +771,27 @@ export function PlanView({
               );
             })}
           </div>
-        )}
-      </section>
+          )}
+        </section>
+        </div>
+      )}
+
+      {/* TAB: LANGGANAN (Subscriptions) */}
+      {planTab === 'langganan' && (
+        <SubscriptionsTransfersSection
+          workspace={workspace}
+          categories={categories}
+          mode="subscriptions"
+          onAddSubscription={onAddSubscription}
+          onToggleSubscriptionStatus={onToggleSubscriptionStatus}
+          onDeleteSubscription={onDeleteSubscription}
+          onRecordSubscriptionPayment={onRecordSubscriptionPayment}
+          onAddScheduledTransfer={onAddScheduledTransfer}
+          onToggleScheduledTransfer={onToggleScheduledTransfer}
+          onDeleteScheduledTransfer={onDeleteScheduledTransfer}
+          onRunScheduledTransferNow={onRunScheduledTransferNow}
+        />
+      )}
 
       {/* Modal Kelola Anggaran */}
       {budgetModalOpen && (

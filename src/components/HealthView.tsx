@@ -17,6 +17,7 @@ import { Doughnut } from 'react-chartjs-2';
 import { CategoryItem, MainTab, WealthChapter, WorkspaceData } from '../types/tracker';
 import { formatRupiah, toMonthKey } from '../utils/format';
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
+import { RumahKeuanganCard } from './RumahKeuanganCard';
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
@@ -423,50 +424,15 @@ export function HealthView({
       ) : (
         <>
 
-      {/* Kartu Skor Kesehatan Finansial */}
-      <section className="rounded-3xl glossy-card p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-sky-100 to-pink-100 dark:from-sky-950/70 dark:to-pink-950/60 border border-pink-200/80 dark:border-pink-900 flex flex-col items-center justify-center shrink-0">
-              <span className="text-2xl font-extrabold font-num bg-gradient-to-r from-sky-600 to-pink-600 dark:from-sky-300 dark:to-pink-300 bg-clip-text text-transparent">
-                {metrics.totalScore}
-              </span>
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                / 100
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                  Skor Kesehatan Finansial
-                </h2>
-                <span
-                  className={`px-2.5 py-0.5 rounded-lg text-xs font-bold ${metrics.badgeBg} ${metrics.colorText}`}
-                >
-                  {metrics.label}
-                </span>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg">
-                {metrics.hasEnoughData
-                  ? 'Dihitung otomatis dari rasio tabungan bulanan, kecukupan dana darurat likuid, dan rasio utang terhadap asetmu.'
-                  : 'Catat saldo rekening serta minimal 1 pemasukan dan pengeluaran untuk menghitung skor kesehatan keuanganmu.'}
-              </p>
-            </div>
-          </div>
-
-          {!metrics.hasEnoughData && (
-            <button
-              type="button"
-              onClick={() => onNavigateTab('profil', 'rekening')}
-              className="min-h-[42px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold shrink-0 inline-flex items-center gap-1.5 shadow-md shadow-pink-500/20"
-            >
-              <PawPrintIcon className="w-3.5 h-3.5 text-white" />
-              <span>Atur Rekening Sekarang</span>
-            </button>
-          )}
-        </div>
-      </section>
+      {/* Rumah Keuanganmu: 5 Pilar + Misi Meong + Simulator Coba Renovasi + Jalan Rumahmu */}
+      <RumahKeuanganCard
+        workspace={workspace}
+        liquidBalance={metrics.scopedLiquidBalance}
+        grossAssets={grossAssets}
+        liabilities={metrics.liabilities}
+        refIncome={metrics.refIncome}
+        refExpense={metrics.refExpense}
+      />
 
       {/* 3 Indikator Utama */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
