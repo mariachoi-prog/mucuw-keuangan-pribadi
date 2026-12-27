@@ -161,6 +161,8 @@ export interface SubscriptionItem {
   walletId?: string;
   label: string; // e.g., #Hiburan, #Kerja, #Rumah
   status: 'active' | 'paused';
+  remindBeforeDue?: boolean;
+  lastPaidMonth?: string; // YYYY-MM
   notes?: string;
 }
 

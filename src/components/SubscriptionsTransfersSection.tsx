@@ -1,5 +1,7 @@
 import {
   ArrowLeftRight,
+  Bell,
+  BellOff,
   CalendarDays,
   CheckCircle2,
   Pause,
@@ -17,6 +19,11 @@ import {
   SubscriptionItem,
   WorkspaceData,
 } from '../types/tracker';
+import {
+  BILL_QUICK_PRESETS,
+  getDaysUntilSubDue,
+  isSubPaidThisCycle,
+} from '../utils/billReminders';
 import { formatRupiah, toMonthKey } from '../utils/format';
 
 interface SubscriptionsTransfersSectionProps {
@@ -25,6 +32,7 @@ interface SubscriptionsTransfersSectionProps {
   mode: 'subscriptions' | 'transfers' | 'both';
   onAddSubscription: (input: Omit<SubscriptionItem, 'id'>) => void;
   onToggleSubscriptionStatus: (subId: string) => void;
+  onToggleSubscriptionReminder?: (subId: string) => void;
   onDeleteSubscription: (subId: string) => void;
   onRecordSubscriptionPayment: (subId: string, walletId?: string) => void;
   onAddScheduledTransfer: (input: Omit<ScheduledTransferRule, 'id' | 'lastProcessedMonth'>) => void;
@@ -66,6 +74,7 @@ export function SubscriptionsTransfersSection({
   mode,
   onAddSubscription,
   onToggleSubscriptionStatus,
+  onToggleSubscriptionReminder,
   onDeleteSubscription,
   onRecordSubscriptionPayment,
   onAddScheduledTransfer,
@@ -90,7 +99,8 @@ export function SubscriptionsTransfersSection({
   const [subMonth, setSubMonth] = useState(String(now.getMonth() + 1));
   const [subCatId, setSubCatId] = useState(expenseCats[0]?.id || 'cat_bills');
   const [subWalletId, setSubWalletId] = useState(workspace.wallets[0]?.id || '');
-  const [subLabel, setSubLabel] = useState('#Hiburan');
+  const [subLabel, setSubLabel] = useState('#Rumah');
+  const [subRemindH3, setSubRemindH3] = useState(true);
 
   // Scheduled transfer state
   const [stfFormOpen, setStfFormOpen] = useState(false);
@@ -160,9 +170,11 @@ export function SubscriptionsTransfersSection({
       walletId: subWalletId || undefined,
       label: subLabel || '#Lainnya',
       status: 'active',
+      remindBeforeDue: subRemindH3,
     });
     setSubName('');
     setSubAmount('');
+    setSubRemindH3(true);
     setSubFormOpen(false);
   };
 
@@ -241,16 +253,38 @@ export function SubscriptionsTransfersSection({
               onSubmit={handleSubmitSub}
               className="glossy-card rounded-2xl p-4 space-y-3"
             >
-              <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                Tambah Langganan Baru
-              </h4>
+              <div className="space-y-2">
+                <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                  Tambah Tagihan / Langganan Rutin
+                </h4>
+                <div className="flex flex-wrap gap-1.5">
+                  {BILL_QUICK_PRESETS.map((preset) => (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      onClick={() => {
+                        setSubName(preset.name);
+                        setSubLabel(preset.label);
+                        setSubDay(String(preset.defaultDay));
+                        setSubCycle('monthly');
+                        setSubRemindH3(true);
+                        const billCat = expenseCats.find((c) => c.id === 'cat_bills');
+                        if (billCat) setSubCatId(billCat.id);
+                      }}
+                      className="px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 text-[11px] font-bold text-sky-700 dark:text-sky-300 hover:border-pink-300 cursor-pointer whitespace-nowrap"
+                    >
+                      {preset.emoji} {preset.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
                   required
                   value={subName}
                   onChange={(e) => setSubName(e.target.value)}
-                  placeholder="Contoh: Spotify, Netflix, iCloud"
+                  placeholder="Contoh: Listrik PLN, Wi-Fi, Spotify, Netflix"
                   className="min-h-[42px] px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
                 />
                 <input
@@ -329,6 +363,25 @@ export function SubscriptionsTransfersSection({
                     ))}
                   </select>
                 )}
+                <label className="sm:col-span-2 flex items-center justify-between gap-3 p-3 rounded-xl bg-pink-50/70 dark:bg-pink-950/30 border border-pink-100 dark:border-pink-900/40 cursor-pointer">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Bell className="w-4 h-4 text-pink-500 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                        Pengingat Otomatis H-3
+                      </p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                        Tampilkan banner &amp; notifikasi lonceng saat jatuh tempo ≤ 3 hari
+                      </p>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={subRemindH3}
+                    onChange={(e) => setSubRemindH3(e.target.checked)}
+                    className="w-4 h-4 accent-pink-500 shrink-0"
+                  />
+                </label>
               </div>
               <div className="flex justify-end gap-2">
                 <button
@@ -436,72 +489,123 @@ export function SubscriptionsTransfersSection({
                   <div className="space-y-2">
                     {items.map((sub) => {
                       const cat = categories.find((c) => c.id === sub.categoryId);
-                      const daysLeft = getDaysUntilRenewal(sub, now);
+                      const daysLeft = getDaysUntilSubDue(sub, now);
                       const isPaused = sub.status === 'paused';
+                      const paidThisCycle = isSubPaidThisCycle(sub, now);
+                      const remindEnabled = sub.remindBeforeDue !== false;
+                      const isDueSoon = !isPaused && !paidThisCycle && remindEnabled && daysLeft <= 3;
                       return (
                         <div
                           key={sub.id}
-                          className={`glossy-card rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                          className={`glossy-card rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
                             isPaused ? 'opacity-65' : ''
-                          }`}
+                          } ${isDueSoon ? 'border-pink-300 dark:border-pink-700' : ''}`}
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <p className="text-sm font-extrabold text-slate-900 dark:text-slate-100 truncate">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="text-sm font-extrabold text-slate-900 dark:text-slate-100 break-words">
                                 {sub.name}
                               </p>
-                              <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 px-2 py-0.5 rounded-lg">
+                              <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 px-2 py-0.5 rounded-lg whitespace-nowrap">
                                 {sub.label}
                               </span>
+                              {paidThisCycle && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg whitespace-nowrap">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Lunas bln ini
+                                </span>
+                              )}
+                              {isDueSoon && (
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-lg whitespace-nowrap ${
+                                    daysLeft === 0
+                                      ? 'bg-rose-500 text-white'
+                                      : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200'
+                                  }`}
+                                >
+                                  {daysLeft === 0 ? 'Hari ini (H-0)' : `H-${daysLeft}`}
+                                </span>
+                              )}
                               {isPaused && (
-                                <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-lg">
+                                <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-lg whitespace-nowrap">
                                   Dijeda
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                               {cat?.name || 'Tagihan'} ·{' '}
                               {sub.cycle === 'yearly'
                                 ? `Tahunan (tgl ${sub.billingDay} bln ${sub.billingMonth || 1})`
                                 : `Bulanan (tgl ${sub.billingDay})`}
-                              {!isPaused && ` · ${daysLeft === 0 ? 'Jatuh tempo hari ini' : `${daysLeft} hari lagi`}`}
+                              {!isPaused &&
+                                !paidThisCycle &&
+                                ` · ${daysLeft === 0 ? 'Jatuh tempo hari ini' : `${daysLeft} hari lagi`}`}
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="font-num text-sm font-extrabold text-slate-900 dark:text-white mr-1">
+                          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
+                            <span className="font-num text-sm font-extrabold text-slate-900 dark:text-white mr-1 whitespace-nowrap">
                               {formatRupiah(sub.amount)}
                             </span>
-                            {!isPaused && workspace.wallets.length > 0 && (
+                            <div className="flex items-center gap-1.5">
+                              {!isPaused && !paidThisCycle && workspace.wallets.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => onRecordSubscriptionPayment(sub.id, sub.walletId)}
+                                  title="Tandai lunas & catat ke transaksi"
+                                  className="min-h-[36px] px-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-[11px] font-bold hover:brightness-105 cursor-pointer whitespace-nowrap"
+                                >
+                                  Tandai Lunas
+                                </button>
+                              )}
+                              {onToggleSubscriptionReminder && (
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleSubscriptionReminder(sub.id)}
+                                  title={
+                                    remindEnabled
+                                      ? 'Matikan pengingat otomatis H-3'
+                                      : 'Aktifkan pengingat otomatis H-3'
+                                  }
+                                  aria-label={
+                                    remindEnabled
+                                      ? 'Matikan pengingat H-3'
+                                      : 'Aktifkan pengingat H-3'
+                                  }
+                                  className={`w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer transition ${
+                                    remindEnabled
+                                      ? 'bg-pink-50 dark:bg-pink-950/50 text-pink-600 dark:text-pink-300 border border-pink-200 dark:border-pink-800'
+                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                                  }`}
+                                >
+                                  {remindEnabled ? (
+                                    <Bell className="w-4 h-4" />
+                                  ) : (
+                                    <BellOff className="w-4 h-4" />
+                                  )}
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => onRecordSubscriptionPayment(sub.id, sub.walletId)}
-                                title="Catat pembayaran langganan ke transaksi"
-                                className="min-h-[36px] px-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold hover:bg-emerald-100 cursor-pointer"
+                                onClick={() => onToggleSubscriptionStatus(sub.id)}
+                                aria-label={isPaused ? 'Aktifkan langganan' : 'Jeda langganan'}
+                                className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center hover:bg-amber-100 hover:text-amber-700 cursor-pointer"
                               >
-                                Bayar
+                                {isPaused ? (
+                                  <Play className="w-4 h-4" />
+                                ) : (
+                                  <Pause className="w-4 h-4" />
+                                )}
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onToggleSubscriptionStatus(sub.id)}
-                              aria-label={isPaused ? 'Aktifkan langganan' : 'Jeda langganan'}
-                              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center hover:bg-amber-100 hover:text-amber-700 cursor-pointer"
-                            >
-                              {isPaused ? (
-                                <Play className="w-4 h-4" />
-                              ) : (
-                                <Pause className="w-4 h-4" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeleteSubscription(sub.id)}
-                              aria-label="Hapus langganan"
-                              className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 flex items-center justify-center hover:bg-rose-100 cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteSubscription(sub.id)}
+                                aria-label="Hapus langganan"
+                                className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 flex items-center justify-center hover:bg-rose-100 cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );

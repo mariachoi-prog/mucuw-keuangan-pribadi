@@ -61,6 +61,7 @@ import {
 import { CategoryIcon } from './CategoryIcon';
 import { DailyAllowanceCard } from './DailyAllowanceCard';
 import { BucketsSummaryWidget } from './BucketsSummaryWidget';
+import { DueBillsBanner } from './DueBillsBanner';
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 import { TxModalInitial } from './TransactionModal';
 
@@ -110,6 +111,8 @@ interface DashboardViewProps {
   onOpenNetBalance: () => void;
   onSelectWalletDetail: (wallet: WalletAccount) => void;
   onOpenBucketsTab: () => void;
+  onPayBill?: (subId: string, walletId?: string) => void;
+  onOpenBillsTab?: () => void;
 }
 
 const WALLET_GROUP_LABEL: Record<WalletGroup, string> = {
@@ -155,6 +158,8 @@ export function DashboardView({
   onOpenNetBalance,
   onSelectWalletDetail,
   onOpenBucketsTab,
+  onPayBill,
+  onOpenBillsTab,
 }: DashboardViewProps) {
   const now = new Date();
   const [periodRange, setPeriodRange] = useState<PeriodRange>('bulan');
@@ -440,6 +445,16 @@ export function DashboardView({
           </div>
         )}
       </section>
+
+      {/* Pengingat Tagihan Otomatis H-3 (Tampil di Mode SIMPLE & Mode PRO jika ada tagihan ≤ 3 hari) */}
+      {onPayBill && (
+        <DueBillsBanner
+          subscriptions={workspace.subscriptions}
+          wallets={workspace.wallets}
+          onPayBill={onPayBill}
+          onOpenBillsTab={onOpenBillsTab || (() => onNavigateTab('rencana'))}
+        />
+      )}
 
       {/* Banner Mode Bisnis & Mini POS (Khusus Mode PRO saat businessMode aktif) */}
       {!simpleMode && businessMode && (

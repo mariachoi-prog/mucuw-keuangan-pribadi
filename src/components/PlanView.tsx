@@ -49,6 +49,7 @@ interface PlanViewProps {
   onRunAutoDepositNow: (ruleId: string) => void;
   onAddSubscription: (input: Omit<SubscriptionItem, 'id'>) => void;
   onToggleSubscriptionStatus: (subId: string) => void;
+  onToggleSubscriptionReminder?: (subId: string) => void;
   onDeleteSubscription: (subId: string) => void;
   onRecordSubscriptionPayment: (subId: string, walletId?: string) => void;
   onAddScheduledTransfer: (input: Omit<ScheduledTransferRule, 'id' | 'lastProcessedMonth'>) => void;
@@ -96,6 +97,7 @@ export function PlanView({
   onRunAutoDepositNow,
   onAddSubscription,
   onToggleSubscriptionStatus,
+  onToggleSubscriptionReminder,
   onDeleteSubscription,
   onRecordSubscriptionPayment,
   onAddScheduledTransfer,
@@ -729,6 +731,7 @@ export function PlanView({
             mode="transfers"
             onAddSubscription={onAddSubscription}
             onToggleSubscriptionStatus={onToggleSubscriptionStatus}
+            onToggleSubscriptionReminder={onToggleSubscriptionReminder}
             onDeleteSubscription={onDeleteSubscription}
             onRecordSubscriptionPayment={onRecordSubscriptionPayment}
             onAddScheduledTransfer={onAddScheduledTransfer}
@@ -853,6 +856,7 @@ export function PlanView({
           mode="subscriptions"
           onAddSubscription={onAddSubscription}
           onToggleSubscriptionStatus={onToggleSubscriptionStatus}
+          onToggleSubscriptionReminder={onToggleSubscriptionReminder}
           onDeleteSubscription={onDeleteSubscription}
           onRecordSubscriptionPayment={onRecordSubscriptionPayment}
           onAddScheduledTransfer={onAddScheduledTransfer}

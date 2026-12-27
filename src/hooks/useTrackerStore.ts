@@ -43,6 +43,7 @@ import {
   WidgetSettings,
   WorkspaceData,
 } from '../types/tracker';
+import { getDueSoonBills } from '../utils/billReminders';
 import { formatRupiah, getCurrentTimeHM, getTodayYMD, toMonthKey } from '../utils/format';
 
 function createInitialRootState(userName = 'Teman Hemat'): TrackerRootState {
@@ -1621,6 +1622,23 @@ export function useTrackerStore() {
     [updateActiveWorkspace],
   );
 
+  const toggleSubscriptionReminder = useCallback(
+    (subId: string) => {
+      updateActiveWorkspace(
+        (ws) => ({
+          ...ws,
+          subscriptions: ws.subscriptions.map((s) =>
+            s.id === subId
+              ? { ...s, remindBeforeDue: s.remindBeforeDue === false ? true : false }
+              : s,
+          ),
+        }),
+        ['workspaces'],
+      );
+    },
+    [updateActiveWorkspace],
+  );
+
   const deleteSubscription = useCallback(
     (subId: string) => {
       updateActiveWorkspace((ws) => ({
@@ -1639,21 +1657,26 @@ export function useTrackerStore() {
           if (!sub || sub.amount <= 0) return ws;
           const targetWalletId = walletId || sub.walletId || ws.wallets[0]?.id;
           if (!targetWalletId) return ws;
+          const now = new Date();
+          const currentYM = toMonthKey(now.getFullYear(), now.getMonth());
           const tx: TransactionItem = {
             id: `tx_sub_${Date.now()}`,
             type: 'expense',
             amount: sub.amount,
-            title: `Langganan: ${sub.name}`,
+            title: `Tagihan: ${sub.name}`,
             categoryId: sub.categoryId || 'cat_bills',
             walletId: targetWalletId,
             date: getTodayYMD(),
             time: getCurrentTimeHM(),
-            notes: `${sub.label} · ${sub.cycle === 'yearly' ? 'Tahunan' : 'Bulanan'}`,
+            notes: `${sub.label} · ${sub.cycle === 'yearly' ? 'Tahunan' : 'Bulanan'} (Lunas)`,
           };
           return {
             ...ws,
             wallets: applyTxToWallets(ws.wallets, tx, 1),
             transactions: [tx, ...ws.transactions],
+            subscriptions: ws.subscriptions.map((s) =>
+              s.id === subId ? { ...s, lastPaidMonth: currentYM } : s,
+            ),
           };
         },
         ['wallets', 'transactions', 'workspaces'],
@@ -2601,6 +2624,18 @@ export function useTrackerStore() {
       }
     });
 
+    getDueSoonBills(workspace.subscriptions, now, 3).forEach(({ sub, daysLeft, dueDateLabel }) => {
+      alerts.push({
+        id: `notif_bill_${sub.id}`,
+        title:
+          daysLeft === 0
+            ? `Jatuh tempo hari ini! ${sub.name}`
+            : `Pengingat ${sub.name} (${dueDateLabel})`,
+        description: `Tagihan rutin ${formatRupiah(sub.amount)} belum ditandai lunas bulan ini.`,
+        severity: daysLeft === 0 ? 'danger' : 'warning',
+      });
+    });
+
     const totalBucketBalance = (workspace.buckets || []).reduce((sum, b) => sum + b.balance, 0);
     const totalBucketAllocationPct =
       Math.round(
@@ -2688,6 +2723,7 @@ export function useTrackerStore() {
     runAutoDepositNow,
     addSubscription,
     toggleSubscriptionStatus,
+    toggleSubscriptionReminder,
     deleteSubscription,
     recordSubscriptionPayment,
     addScheduledTransfer,

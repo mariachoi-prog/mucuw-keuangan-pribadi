@@ -14,6 +14,7 @@ import {
 import { useMemo } from 'react';
 import { DebtRecord, WorkspaceData } from '../types/tracker';
 import { formatRupiah } from '../utils/format';
+import { NetWorthTrendChart } from './NetWorthTrendChart';
 import { KawaiiCatMascot } from './PawAccent';
 
 interface NetBalanceModalProps {
@@ -26,6 +27,7 @@ interface NetBalanceModalProps {
   totalCreditCardDebt: number;
   onToggleDebtInNetWorth: (debtId: string) => void;
   onOpenManageAssets: () => void;
+  showTrendChart?: boolean;
 }
 
 export function NetBalanceModal({
@@ -38,6 +40,7 @@ export function NetBalanceModal({
   totalCreditCardDebt,
   onToggleDebtInNetWorth,
   onOpenManageAssets,
+  showTrendChart = true,
 }: NetBalanceModalProps) {
   const stats = useMemo(() => {
     const bankBalance = workspace.wallets
@@ -487,6 +490,20 @@ export function NetBalanceModal({
               })}
             </div>
           </div>
+
+          {showTrendChart && (
+            <div className="rounded-2xl p-4 bg-white dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/70">
+              <NetWorthTrendChart
+                workspace={workspace}
+                totalWalletBalance={totalWalletBalance}
+                totalInvestmentValue={totalInvestmentValue}
+                totalPhysicalAssets={totalPhysicalAssets}
+                totalCreditCardDebt={totalCreditCardDebt}
+                totalActiveDebt={stats.includedDebtSum}
+                compact
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

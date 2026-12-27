@@ -16,6 +16,7 @@ import { useMemo, useState } from 'react';
 import { Doughnut } from 'react-chartjs-2';
 import { CategoryItem, MainTab, WealthChapter, WorkspaceData } from '../types/tracker';
 import { formatRupiah, toMonthKey } from '../utils/format';
+import { NetWorthTrendChart } from './NetWorthTrendChart';
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 import { RumahKeuanganCard } from './RumahKeuanganCard';
 
@@ -534,6 +535,18 @@ export function HealthView({
           </p>
         </div>
       </section>
+
+      {/* Grafik Tren Kekayaan Bersih Tahunan (12 Bulan Terakhir - Khusus Mode PRO) */}
+      {!simpleMode && (
+        <NetWorthTrendChart
+          workspace={workspace}
+          totalWalletBalance={totalWalletBalance}
+          totalInvestmentValue={totalInvestmentValue}
+          totalPhysicalAssets={totalPhysicalAssets}
+          totalCreditCardDebt={totalCreditCardDebt}
+          totalActiveDebt={totalActiveDebt}
+        />
+      )}
 
       {/* Grafik Komposisi, Analisis Mendalam AI & Rekomendasi (Mode Pro) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">

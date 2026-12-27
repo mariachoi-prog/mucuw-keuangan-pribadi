@@ -8,6 +8,7 @@ import {
   RefreshCw,
   ScanText,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -31,7 +32,15 @@ export interface AutoScanToastPayload {
   message: string;
 }
 
-type ModalStatus = 'idle' | 'scanning' | 'saving' | 'error';
+type ModalStatus = 'idle' | 'scanning' | 'saving' | 'done' | 'error';
+
+interface ScannedReceiptSummary {
+  title: string;
+  amount: number;
+  walletId: string;
+  items: Array<{ name: string; qty?: number; price: number }>;
+  usedOcr: boolean;
+}
 
 interface AiReceiptScannerModalProps {
   open: boolean;
@@ -47,6 +56,12 @@ interface AiReceiptScannerModalProps {
   onScanSuccessMarkOnboarding: () => void;
   onAutoSaveComplete?: (toast: AutoScanToastPayload) => void;
   onOpenManualForm?: () => void;
+  onOpenSplitBillFromScan?: (data: {
+    title: string;
+    totalAmount: number;
+    items?: Array<{ name: string; qty?: number; price: number }>;
+    walletId?: string;
+  }) => void;
 }
 
 const MAX_FILES = 15;
@@ -71,11 +86,13 @@ export function AiReceiptScannerModal({
   onScanSuccessMarkOnboarding,
   onAutoSaveComplete,
   onOpenManualForm,
+  onOpenSplitBillFromScan,
 }: AiReceiptScannerModalProps) {
   const [status, setStatus] = useState<ModalStatus>('idle');
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [rawTextSnippet, setRawTextSnippet] = useState<string>('');
+  const [scannedSummary, setScannedSummary] = useState<ScannedReceiptSummary | null>(null);
   const [progress, setProgress] = useState<LocalScanProgress>({
     phase: 'pdf',
     percent: 0,
@@ -258,6 +275,19 @@ export function AiReceiptScannerModal({
           kind: 'success',
           message,
         });
+
+        // For single receipt scan, offer direct "Split Bill / Bagi Tagihan" before closing
+        if (result.documentType !== 'statement' && toSave.length === 1 && onOpenSplitBillFromScan) {
+          setScannedSummary({
+            title: toSave[0].title,
+            amount: toSave[0].amount,
+            walletId: toSave[0].walletId,
+            items: toSave[0].items || [],
+            usedOcr: result.usedOcr,
+          });
+          setStatus('done');
+          return;
+        }
         onClose();
       } catch (err) {
         if (!isMountedRef.current) return;
@@ -274,6 +304,7 @@ export function AiReceiptScannerModal({
       existingTransactions,
       onAutoSaveComplete,
       onClose,
+      onOpenSplitBillFromScan,
       onQuickAddWallet,
       onSaveTransaction,
       onSaveTransactionsBatch,
@@ -316,6 +347,7 @@ export function AiReceiptScannerModal({
       setFiles([]);
       setError(null);
       setRawTextSnippet('');
+      setScannedSummary(null);
       setProgress({ phase: 'pdf', percent: 0, label: 'Menyiapkan pembaca dokumen...' });
       lastInitialFileRef.current = null;
       return;
@@ -411,6 +443,58 @@ export function AiReceiptScannerModal({
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Done State (Single Receipt with Split Bill CTA) */}
+          {status === 'done' && scannedSummary && (
+            <div className="space-y-4">
+              <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-50 via-white to-sky-50 dark:from-emerald-950/40 dark:via-slate-900 dark:to-sky-950/30 border border-emerald-200 dark:border-emerald-800 text-center space-y-2.5">
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-500 text-white flex items-center justify-center shadow-md">
+                  <CheckCircle2 className="w-6 h-6" />
+                </div>
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Berhasil Dicatat Otomatis!
+                </p>
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  {scannedSummary.title}
+                </p>
+                <p className="font-num text-2xl font-extrabold text-pink-600 dark:text-pink-300">
+                  {formatRupiah(scannedSummary.amount)}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {scannedSummary.items.length > 0
+                    ? `${scannedSummary.items.length} baris item terdeteksi • ${scannedSummary.usedOcr ? 'OCR Browser' : 'PDF Teks'}`
+                    : `Tersimpan ke Cloud Firestore • ${scannedSummary.usedOcr ? 'OCR Browser' : 'PDF Teks'}`}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const payload = {
+                      title: scannedSummary.title,
+                      totalAmount: scannedSummary.amount,
+                      items: scannedSummary.items,
+                      walletId: scannedSummary.walletId,
+                    };
+                    onClose();
+                    onOpenSplitBillFromScan?.(payload);
+                  }}
+                  className="min-h-[46px] px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-md shadow-pink-500/20 cursor-pointer"
+                >
+                  <Users className="w-4 h-4 shrink-0" />
+                  <span>Split Bill / Bagi Tagihan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-[46px] px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                >
+                  Selesai
+                </button>
+              </div>
             </div>
           )}
 

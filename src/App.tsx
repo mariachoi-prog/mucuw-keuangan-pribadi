@@ -16,7 +16,11 @@ import { HealthView } from './components/HealthView';
 import { NetBalanceModal } from './components/NetBalanceModal';
 import { PlanView } from './components/PlanView';
 import { ProfileWealthView } from './components/ProfileWealthView';
-import { QuickTemplatesModal, SplitBillModal } from './components/QuickToolsModals';
+import {
+  QuickTemplatesModal,
+  SplitBillInitialData,
+  SplitBillModal,
+} from './components/QuickToolsModals';
 import { TopBar } from './components/TopBar';
 import { TransactionModal, TxModalInitial } from './components/TransactionModal';
 import { TransactionsView } from './components/TransactionsView';
@@ -49,6 +53,7 @@ export default function App() {
   const [selectedWalletDetail, setSelectedWalletDetail] = useState<WalletAccount | null>(null);
   const [oneTapOpen, setOneTapOpen] = useState(false);
   const [splitBillOpen, setSplitBillOpen] = useState(false);
+  const [splitBillInitial, setSplitBillInitial] = useState<SplitBillInitialData | null>(null);
   const [scanToast, setScanToast] = useState<AutoScanToastPayload | null>(null);
   const [planInitialTab, setPlanInitialTab] = useState<
     'kantong' | 'anggaran' | 'celengan' | 'utang' | 'tagihan' | 'langganan'
@@ -203,6 +208,17 @@ export default function App() {
               setPlanInitialTab('kantong');
               setActiveTab('rencana');
             }}
+            onPayBill={(subId, walletId) => {
+              store.recordSubscriptionPayment(subId, walletId);
+              setScanToast({
+                kind: 'success',
+                message: 'Tagihan ditandai lunas, transaksi dicatat & saldo dompet diperbarui!',
+              });
+            }}
+            onOpenBillsTab={() => {
+              setPlanInitialTab('langganan');
+              setActiveTab('rencana');
+            }}
           />
         )}
 
@@ -233,6 +249,7 @@ export default function App() {
             onRunAutoDepositNow={store.runAutoDepositNow}
             onAddSubscription={store.addSubscription}
             onToggleSubscriptionStatus={store.toggleSubscriptionStatus}
+            onToggleSubscriptionReminder={store.toggleSubscriptionReminder}
             onDeleteSubscription={store.deleteSubscription}
             onRecordSubscriptionPayment={store.recordSubscriptionPayment}
             onAddScheduledTransfer={store.addScheduledTransfer}
@@ -335,7 +352,10 @@ export default function App() {
         onOpenAiScan={() => openAiScan()}
         onOpenVoiceInput={() => openQuickAi('voice')}
         onOpenOneTap={() => setOneTapOpen(true)}
-        onOpenSplitBill={() => setSplitBillOpen(true)}
+        onOpenSplitBill={() => {
+          setSplitBillInitial(null);
+          setSplitBillOpen(true);
+        }}
         onOpenAiAssistant={() => setAssistantOpen(true)}
       />
 
@@ -369,6 +389,7 @@ export default function App() {
         totalCreditCardDebt={store.derived.totalCreditCardDebt}
         onToggleDebtInNetWorth={store.toggleDebtInNetWorth}
         onOpenManageAssets={() => handleNavigateTab('profil', 'rekening')}
+        showTrendChart={!store.root.simpleMode}
       />
 
       <WalletDetailFlipModal
@@ -399,9 +420,15 @@ export default function App() {
 
       <SplitBillModal
         open={splitBillOpen}
-        onClose={() => setSplitBillOpen(false)}
+        onClose={() => {
+          setSplitBillOpen(false);
+          setSplitBillInitial(null);
+        }}
         wallets={store.workspace.wallets}
+        initialData={splitBillInitial}
         onSaveShare={store.addTransaction}
+        onAddReceivable={store.addDebtRecord}
+        onNotify={(message) => setScanToast({ kind: 'success', message })}
       />
 
       <AiReceiptScannerModal
@@ -421,6 +448,10 @@ export default function App() {
         onScanSuccessMarkOnboarding={() => store.completeOnboardingStep('ai_scan')}
         onAutoSaveComplete={(toast) => setScanToast(toast)}
         onOpenManualForm={() => openNewTx()}
+        onOpenSplitBillFromScan={(data) => {
+          setSplitBillInitial(data);
+          setSplitBillOpen(true);
+        }}
       />
 
       <AiQuickInputModal
