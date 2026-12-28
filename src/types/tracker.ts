@@ -45,7 +45,12 @@ export interface WalletHistoryEntry {
   timestamp: string;
 }
 
-export type TransactionType = 'expense' | 'income' | 'transfer';
+export type TransactionType =
+  | 'expense'
+  | 'income'
+  | 'transfer'
+  | 'receivable'
+  | 'receivable_payment';
 
 export type CategoryIconKey =
   | 'utensils'
@@ -105,6 +110,9 @@ export interface TransactionItem {
   items?: ReceiptLineItem[];
   recordedBy?: string;
   updatedBy?: string;
+  debtId?: string;
+  counterparty?: string;
+  dueDate?: string; // YYYY-MM-DD (optional due date for receivables)
 }
 
 export interface BudgetLimit {

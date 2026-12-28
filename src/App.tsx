@@ -22,12 +22,19 @@ import {
   SplitBillInitialData,
   SplitBillModal,
 } from './components/QuickToolsModals';
+import { ReceivableRepayModal } from './components/ReceivableRepayModal';
 import { TopBar } from './components/TopBar';
 import { TransactionModal, TxModalInitial } from './components/TransactionModal';
 import { TransactionsView } from './components/TransactionsView';
 import { WalletDetailFlipModal } from './components/WalletDetailFlipModal';
 import { useTrackerStore } from './hooks/useTrackerStore';
-import { MainTab, TransactionItem, WalletAccount, WealthChapter } from './types/tracker';
+import {
+  DebtRecord,
+  MainTab,
+  TransactionItem,
+  WalletAccount,
+  WealthChapter,
+} from './types/tracker';
 import { PrivacyStyle, setPrivacyFormatState } from './utils/format';
 
 export default function App() {
@@ -53,6 +60,7 @@ export default function App() {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [netBalanceOpen, setNetBalanceOpen] = useState(false);
   const [selectedWalletDetail, setSelectedWalletDetail] = useState<WalletAccount | null>(null);
+  const [repayingReceivable, setRepayingReceivable] = useState<DebtRecord | null>(null);
   const [oneTapOpen, setOneTapOpen] = useState(false);
   const [splitBillOpen, setSplitBillOpen] = useState(false);
   const [splitBillInitial, setSplitBillInitial] = useState<SplitBillInitialData | null>(null);
@@ -307,6 +315,7 @@ export default function App() {
             onOpenAiScan={() => openAiScan()}
             onEditTx={openEditTx}
             onExportCsv={store.exportTransactionsCsv}
+            onOpenRepayReceivable={(debt) => setRepayingReceivable(debt)}
           />
         )}
 
@@ -333,6 +342,7 @@ export default function App() {
             onDeleteScheduledTransfer={store.deleteScheduledTransfer}
             onRunScheduledTransferNow={store.runScheduledTransferNow}
             onToggleDebtInNetWorth={store.toggleDebtInNetWorth}
+            onOpenRepayReceivable={(debt) => setRepayingReceivable(debt)}
             onOpenNetBalance={() => setNetBalanceOpen(true)}
             onNavigateTab={handleNavigateTab}
             simpleMode={store.root.simpleMode}
@@ -390,6 +400,7 @@ export default function App() {
             onAddDebtRecord={store.addDebtRecord}
             onPayDebtInstallment={store.payDebtInstallment}
             onDeleteDebtRecord={store.deleteDebtRecord}
+            onOpenRepayReceivable={(debt) => setRepayingReceivable(debt)}
             onToggleIncludeDebt={store.toggleIncludeDebtInNetWorth}
             onToggleRoadmapStep={store.toggleRoadmapStep}
             onSetPaydayDay={store.setPaydayDay}
@@ -476,6 +487,7 @@ export default function App() {
         categories={store.categories}
         householdMembers={store.workspace.householdMembers}
         activeMemberName={store.workspace.activeMemberName}
+        existingReceivables={store.workspace.debts.filter((d) => d.kind === 'receivable')}
         editingTx={editingTx}
         initial={txInitial}
         onSaveNew={store.addTransaction}
@@ -483,6 +495,7 @@ export default function App() {
         onDelete={store.deleteTransaction}
         onQuickAddWallet={store.addWallet}
         onSwitchToAiScan={() => openAiScan()}
+        onQuickRepayReceivable={(debt) => setRepayingReceivable(debt)}
       />
 
       <NetBalanceModal
@@ -622,6 +635,26 @@ export default function App() {
         lastSyncedAt={store.lastSyncedAt}
         syncError={store.syncError}
         onForceSyncToCloud={store.forceSyncToCloud}
+      />
+
+      <ReceivableRepayModal
+        receivable={
+          repayingReceivable
+            ? store.workspace.debts.find((d) => d.id === repayingReceivable.id) ||
+              repayingReceivable
+            : null
+        }
+        wallets={store.workspace.wallets}
+        onClose={() => setRepayingReceivable(null)}
+        onConfirm={(debtId, amount, walletId, date, notes) => {
+          store.payDebtInstallment(debtId, amount, walletId, date, notes);
+          setScanToast({
+            kind: 'success',
+            message: walletId
+              ? 'Pembayaran piutang dicatat! Saldo dompet tujuan bertambah & tidak dihitung sebagai Pemasukan bulanan.'
+              : 'Sisa piutang berhasil diperbarui!',
+          });
+        }}
       />
 
       <FirebaseConfigModal

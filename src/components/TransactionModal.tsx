@@ -1,8 +1,20 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Camera, Plus, Trash2, Wallet, X } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  Camera,
+  CheckCircle2,
+  HandCoins,
+  Plus,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { WALLET_PRESETS } from '../data/defaults';
 import {
   CategoryItem,
+  DebtRecord,
   HouseholdMember,
   TransactionItem,
   TransactionType,
@@ -20,6 +32,8 @@ export interface TxModalInitial {
   amount?: number;
   categoryId?: string;
   date?: string;
+  counterparty?: string;
+  dueDate?: string;
 }
 
 interface TransactionModalProps {
@@ -29,6 +43,7 @@ interface TransactionModalProps {
   categories: CategoryItem[];
   householdMembers?: HouseholdMember[];
   activeMemberName?: string;
+  existingReceivables?: DebtRecord[];
   editingTx: TransactionItem | null;
   initial?: TxModalInitial | null;
   onSaveNew: (tx: Omit<TransactionItem, 'id'>) => void;
@@ -36,6 +51,7 @@ interface TransactionModalProps {
   onDelete: (txId: string) => void;
   onQuickAddWallet: (input: Omit<WalletAccount, 'id' | 'updatedAt'>) => WalletAccount;
   onSwitchToAiScan?: () => void;
+  onQuickRepayReceivable?: (debt: DebtRecord) => void;
 }
 
 const PRESET_AMOUNTS = [20000, 50000, 100000, 250000];
@@ -47,6 +63,7 @@ export function TransactionModal({
   categories,
   householdMembers = [],
   activeMemberName = 'Kamu',
+  existingReceivables = [],
   editingTx,
   initial,
   onSaveNew,
@@ -54,6 +71,7 @@ export function TransactionModal({
   onDelete,
   onQuickAddWallet,
   onSwitchToAiScan,
+  onQuickRepayReceivable,
 }: TransactionModalProps) {
   const [type, setType] = useState<TransactionType>('expense');
   const [amountStr, setAmountStr] = useState('');
@@ -63,6 +81,8 @@ export function TransactionModal({
   const [toWalletId, setToWalletId] = useState('');
   const [date, setDate] = useState(getTodayYMD());
   const [notes, setNotes] = useState('');
+  const [counterparty, setCounterparty] = useState('');
+  const [dueDate, setDueDate] = useState('');
   const [recordedBy, setRecordedBy] = useState(activeMemberName);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,6 +116,11 @@ export function TransactionModal({
       setToWalletId(editingTx.toWalletId || '');
       setDate(editingTx.date);
       setNotes(editingTx.notes || '');
+      const linked = editingTx.debtId
+        ? existingReceivables.find((d) => d.id === editingTx.debtId)
+        : undefined;
+      setCounterparty(editingTx.counterparty || linked?.counterparty || '');
+      setDueDate(editingTx.dueDate || linked?.dueDate || '');
       setRecordedBy(editingTx.recordedBy || activeMemberName);
       return;
     }
@@ -110,8 +135,10 @@ export function TransactionModal({
     setToWalletId(wallets[1]?.id || '');
     setDate(initial?.date || getTodayYMD());
     setNotes('');
+    setCounterparty(initial?.counterparty || '');
+    setDueDate(initial?.dueDate || '');
     setRecordedBy(activeMemberName);
-  }, [activeMemberName, editingTx, initial, open, wallets]);
+  }, [activeMemberName, editingTx, existingReceivables, initial, open, wallets]);
 
   // Ensure walletId auto-fills if wallets arrive asynchronously while empty
   useEffect(() => {
@@ -129,6 +156,25 @@ export function TransactionModal({
     () => categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense')),
     [categories, type],
   );
+
+  const borrowerSuggestions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    existingReceivables.forEach((d) => {
+      const name = (d.counterparty || '').trim();
+      const key = name.toLowerCase();
+      if (name && !seen.has(key)) {
+        seen.add(key);
+        list.push(name);
+      }
+    });
+    return list.slice(0, 8);
+  }, [existingReceivables]);
+
+  const linkedReceivable = useMemo(() => {
+    if (!editingTx?.debtId) return null;
+    return existingReceivables.find((d) => d.id === editingTx.debtId) || null;
+  }, [editingTx, existingReceivables]);
 
   if (!open) return null;
 
@@ -182,15 +228,32 @@ export function TransactionModal({
       }
     }
 
+    if (type === 'receivable' && !counterparty.trim()) {
+      setError('Masukkan nama peminjam terlebih dahulu (contoh: Arifah).');
+      return;
+    }
+
     const catName = categories.find((c) => c.id === categoryId)?.name || 'Transaksi';
+    const cleanBorrower = counterparty.trim();
     const finalTitle =
-      title.trim() || (type === 'transfer' ? 'Transfer Antar Rekening' : catName);
+      type === 'receivable'
+        ? title.trim() || notes.trim() || `Piutang ke ${cleanBorrower}`
+        : type === 'receivable_payment'
+          ? title.trim() || `Pelunasan Piutang: ${cleanBorrower || 'Teman'}`
+          : title.trim() || (type === 'transfer' ? 'Transfer Antar Rekening' : catName);
 
     const payload: Omit<TransactionItem, 'id'> = {
       type,
       amount,
       title: finalTitle,
-      categoryId: type === 'transfer' ? 'transfer' : categoryId,
+      categoryId:
+        type === 'transfer'
+          ? 'transfer'
+          : type === 'receivable'
+            ? 'receivable'
+            : type === 'receivable_payment'
+              ? 'receivable_payment'
+              : categoryId,
       walletId,
       toWalletId: type === 'transfer' ? toWalletId : undefined,
       date: date || getTodayYMD(),
@@ -198,6 +261,12 @@ export function TransactionModal({
       notes: notes.trim() || undefined,
       items: editingTx?.items,
       recordedBy: recordedBy || activeMemberName,
+      debtId: editingTx?.debtId,
+      counterparty:
+        type === 'receivable' || type === 'receivable_payment'
+          ? cleanBorrower || undefined
+          : undefined,
+      dueDate: type === 'receivable' ? dueDate || undefined : undefined,
     };
 
     if (editingTx) {
@@ -242,45 +311,64 @@ export function TransactionModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {/* 3 Tabs: Pengeluaran, Pemasukan, Transfer */}
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-sky-50/80 dark:bg-slate-800 border border-sky-100 dark:border-slate-700">
-            <button
-              type="button"
-              onClick={() => handleTypeSwitch('expense')}
-              className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
-                type === 'expense'
-                  ? 'bg-white dark:bg-slate-900 text-pink-600 dark:text-pink-400 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>Pengeluaran</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTypeSwitch('income')}
-              className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
-                type === 'income'
-                  ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <ArrowDownLeft className="w-3.5 h-3.5" />
-              <span>Pemasukan</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTypeSwitch('transfer')}
-              className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
-                type === 'transfer'
-                  ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-              <span>Transfer</span>
-            </button>
-          </div>
+          {/* 4 Tabs: Pengeluaran, Pemasukan, Transfer, Piutang */}
+          {editingTx?.type === 'receivable_payment' ? (
+            <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Pelunasan Piutang Masuk (tidak dihitung sebagai Pemasukan gaji/bulanan)</span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-2xl bg-sky-50/80 dark:bg-slate-800 border border-sky-100 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => handleTypeSwitch('expense')}
+                className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
+                  type === 'expense'
+                    ? 'bg-white dark:bg-slate-900 text-pink-600 dark:text-pink-400 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                <span>Pengeluaran</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTypeSwitch('income')}
+                className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
+                  type === 'income'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" />
+                <span>Pemasukan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTypeSwitch('transfer')}
+                className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
+                  type === 'transfer'
+                    ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                <span>Transfer</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTypeSwitch('receivable')}
+                className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-all ${
+                  type === 'receivable'
+                    ? 'bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-950/70 dark:to-purple-950/70 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-300/80 dark:ring-indigo-700 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <HandCoins className="w-3.5 h-3.5 shrink-0" />
+                <span>Piutang</span>
+              </button>
+            </div>
+          )}
 
           {/* Nominal */}
           <div>
@@ -315,28 +403,99 @@ export function TransactionModal({
             </div>
           </div>
 
+          {/* Khusus Piutang: Nama Peminjam + Info Kekayaan Bersih */}
+          {type === 'receivable' && (
+            <div className="space-y-3">
+              <div className="p-3 rounded-2xl bg-gradient-to-r from-indigo-50/90 via-purple-50/80 to-sky-50/90 dark:from-indigo-950/45 dark:via-purple-950/35 dark:to-sky-950/45 border border-indigo-200/80 dark:border-indigo-800/70 text-[11px] leading-relaxed text-indigo-800 dark:text-indigo-200">
+                <strong>Catatan Piutang Cerdas:</strong> Saldo dompet sumber berkurang,{' '}
+                <strong>tidak dihitung sebagai Pengeluaran</strong>, dan otomatis masuk ke{' '}
+                <strong>Aset Piutang</strong> agar Kekayaan Bersih tetap utuh.
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
+                  Nama Peminjam <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  list="mucuw-borrower-list"
+                  value={counterparty}
+                  onChange={(e) => setCounterparty(e.target.value)}
+                  placeholder="Contoh: Arifah"
+                  required
+                  className="w-full h-11 px-3.5 rounded-2xl bg-indigo-50/40 dark:bg-slate-800 border border-indigo-200/80 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                />
+                {borrowerSuggestions.length > 0 && (
+                  <>
+                    <datalist id="mucuw-borrower-list">
+                      {borrowerSuggestions.map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {borrowerSuggestions.map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          onClick={() => setCounterparty(name)}
+                          className={`px-2.5 py-1 rounded-xl border text-[11px] font-semibold transition-colors ${
+                            counterparty.trim().toLowerCase() === name.toLowerCase()
+                              ? 'bg-indigo-100 dark:bg-indigo-950 border-indigo-400 text-indigo-700 dark:text-indigo-300'
+                              : 'bg-white dark:bg-slate-800 border-indigo-100 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-300'
+                          }`}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {editingTx && linkedReceivable && linkedReceivable.remainingAmount > 0 && onQuickRepayReceivable && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onQuickRepayReceivable(linkedReceivable);
+                  }}
+                  className="w-full min-h-[42px] px-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-emerald-100 transition-colors"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>
+                    Tandai Lunas / Terima Bayaran (Sisa {formatRupiah(linkedReceivable.remainingAmount)})
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Judul / Keterangan */}
           <div>
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
-              Deskripsi / Judul
+              {type === 'receivable' ? 'Deskripsi / Catatan (Opsional)' : 'Deskripsi / Judul'}
             </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={
-                type === 'transfer'
-                  ? 'cth: Pindah dana belanja mingguan'
-                  : type === 'income'
-                    ? 'cth: Gaji bulanan, proyek desain'
-                    : 'cth: Makan siang, isi bensin'
+                type === 'receivable'
+                  ? 'cth: pinjem uang buat makan'
+                  : type === 'receivable_payment'
+                    ? 'cth: pelunasan pinjaman'
+                    : type === 'transfer'
+                      ? 'cth: Pindah dana belanja mingguan'
+                      : type === 'income'
+                        ? 'cth: Gaji bulanan, proyek desain'
+                        : 'cth: Makan siang, isi bensin'
               }
               className="w-full h-11 px-3.5 rounded-2xl bg-sky-50/40 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-pink-400"
             />
           </div>
 
           {/* Kategori (untuk Pengeluaran / Pemasukan) */}
-          {type !== 'transfer' && (
+          {(type === 'expense' || type === 'income') && (
             <div>
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
                 Kategori
@@ -364,6 +523,18 @@ export function TransactionModal({
                     </button>
                   );
                 })}
+                {type === 'expense' && (
+                  <button
+                    type="button"
+                    onClick={() => handleTypeSwitch('receivable')}
+                    className="min-h-[42px] px-2.5 py-2 rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-gradient-to-r from-indigo-50/80 to-purple-50/80 dark:from-indigo-950/40 dark:to-purple-950/40 text-left text-xs font-semibold text-indigo-700 dark:text-indigo-300 flex items-center gap-2 hover:border-indigo-400 transition-all"
+                  >
+                    <span className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 bg-indigo-100 dark:bg-indigo-900/70 text-sm">
+                      🤝
+                    </span>
+                    <span className="truncate">Piutang / Pinjaman</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -374,10 +545,10 @@ export function TransactionModal({
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
                 <Wallet className="w-3.5 h-3.5 text-sky-500" />
                 <span>
-                  {type === 'transfer'
-                    ? `Pilih Aset Sumber (${wallets.length} dompet)`
-                    : type === 'income'
-                      ? `Pilih Aset Masuk (${wallets.length} dompet)`
+                  {type === 'transfer' || type === 'receivable'
+                    ? `Pilih Aset / Rekening Sumber (${wallets.length} dompet)`
+                    : type === 'income' || type === 'receivable_payment'
+                      ? `Pilih Aset / Rekening Masuk (${wallets.length} dompet)`
                       : `Pilih Aset / Rekening (${wallets.length} dompet)`}
                 </span>
               </label>
@@ -513,11 +684,15 @@ export function TransactionModal({
             </div>
           )}
 
-          {/* Tanggal & Catatan */}
+          {/* Tanggal & Jatuh Tempo / Catatan */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
-                {type === 'transfer' ? 'Tanggal Transfer' : 'Tanggal'}
+                {type === 'transfer'
+                  ? 'Tanggal Transfer'
+                  : type === 'receivable'
+                    ? 'Tanggal Pinjam'
+                    : 'Tanggal'}
               </label>
               <input
                 type="date"
@@ -526,18 +701,32 @@ export function TransactionModal({
                 className="w-full h-11 px-3 rounded-2xl bg-sky-50/40 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-pink-400"
               />
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
-                Catatan (Opsional)
-              </label>
-              <input
-                type="text"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Tambahkan detail singkat..."
-                className="w-full h-11 px-3.5 rounded-2xl bg-sky-50/40 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-pink-400"
-              />
-            </div>
+            {type === 'receivable' ? (
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                  Jatuh Tempo (Opsional · H-3)
+                </label>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="w-full h-11 px-3 rounded-2xl bg-indigo-50/40 dark:bg-slate-800 border border-indigo-200/80 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                  Catatan (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Tambahkan detail singkat..."
+                  className="w-full h-11 px-3.5 rounded-2xl bg-sky-50/40 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-pink-400"
+                />
+              </div>
+            )}
           </div>
 
           {householdMembers.length > 1 && (
@@ -581,10 +770,24 @@ export function TransactionModal({
             )}
             <button
               type="submit"
-              className="flex-1 min-h-[46px] rounded-2xl bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 text-white text-sm font-bold shadow-md shadow-pink-500/20 inline-flex items-center justify-center gap-2 transition-all"
+              className={`flex-1 min-h-[46px] rounded-2xl text-white text-sm font-bold shadow-md inline-flex items-center justify-center gap-2 transition-all ${
+                type === 'receivable'
+                  ? 'bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 shadow-indigo-500/20'
+                  : 'bg-gradient-to-r from-sky-500 to-pink-500 hover:from-sky-600 hover:to-pink-600 shadow-pink-500/20'
+              }`}
             >
-              <PawPrintIcon className="w-4 h-4 text-white" />
-              <span>{editingTx ? 'Simpan Perubahan' : 'Simpan Transaksi'}</span>
+              {type === 'receivable' ? (
+                <HandCoins className="w-4 h-4 text-white" />
+              ) : (
+                <PawPrintIcon className="w-4 h-4 text-white" />
+              )}
+              <span>
+                {editingTx
+                  ? 'Simpan Perubahan'
+                  : type === 'receivable'
+                    ? 'Simpan Piutang'
+                    : 'Simpan Transaksi'}
+              </span>
             </button>
           </div>
         </form>

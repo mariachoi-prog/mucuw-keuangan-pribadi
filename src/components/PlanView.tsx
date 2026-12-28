@@ -20,6 +20,7 @@ import { BucketTemplatePreset, FINANCE_QUOTES } from '../data/defaults';
 import {
   AutoDepositRule,
   CategoryItem,
+  DebtRecord,
   FinanceBucket,
   MainTab,
   SavingsGoal,
@@ -57,6 +58,7 @@ interface PlanViewProps {
   onDeleteScheduledTransfer: (ruleId: string) => void;
   onRunScheduledTransferNow: (ruleId: string) => void;
   onToggleDebtInNetWorth: (debtId: string) => void;
+  onOpenRepayReceivable?: (debt: DebtRecord) => void;
   onOpenNetBalance: () => void;
   onNavigateTab: (tab: MainTab, chapter?: WealthChapter) => void;
   simpleMode?: boolean;
@@ -105,6 +107,7 @@ export function PlanView({
   onDeleteScheduledTransfer,
   onRunScheduledTransferNow,
   onToggleDebtInNetWorth,
+  onOpenRepayReceivable,
   onOpenNetBalance,
   onNavigateTab,
   simpleMode = false,
@@ -665,7 +668,11 @@ export function PlanView({
                           {d.kind === 'debt' ? 'Utang' : 'Piutang'} · {d.counterparty}
                         </p>
                         <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{d.title}</h3>
-                        <p className="text-[11px] text-slate-500">Jatuh tempo {formatShortDate(d.dueDate)}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {d.dueDate
+                            ? `Jatuh tempo ${formatShortDate(d.dueDate)}`
+                            : 'Tanpa jatuh tempo'}
+                        </p>
                       </div>
                       <button
                         type="button"
@@ -679,9 +686,25 @@ export function PlanView({
                         {included ? 'Ditimbang' : '+ Timbang'}
                       </button>
                     </div>
-                    <p className="font-num text-base font-extrabold text-slate-900 dark:text-white">
-                      Sisa: {formatRupiah(d.remainingAmount)}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-num text-base font-extrabold text-slate-900 dark:text-white">
+                        Sisa: {formatRupiah(d.remainingAmount)}
+                      </p>
+                      {d.kind === 'receivable' && d.remainingAmount > 0 && onOpenRepayReceivable && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenRepayReceivable(d)}
+                          className="min-h-[34px] px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold hover:bg-emerald-100 cursor-pointer whitespace-nowrap"
+                        >
+                          Tandai Lunas / Terima Bayaran
+                        </button>
+                      )}
+                      {d.kind === 'receivable' && d.remainingAmount <= 0 && (
+                        <span className="px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                          Lunas ✓
+                        </span>
+                      )}
+                    </div>
                   </div>
                 );
               })}

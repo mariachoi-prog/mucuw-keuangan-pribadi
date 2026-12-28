@@ -149,6 +149,20 @@ function applyTxToWallets(
         };
       }
     }
+    if (tx.type === 'receivable' && w.id === tx.walletId) {
+      return {
+        ...w,
+        balance: w.balance - tx.amount * direction,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    if (tx.type === 'receivable_payment' && w.id === tx.walletId) {
+      return {
+        ...w,
+        balance: w.balance + tx.amount * direction,
+        updatedAt: new Date().toISOString(),
+      };
+    }
     return w;
   });
 }
@@ -1045,18 +1059,61 @@ export function useTrackerStore() {
         workspace.activeMemberName ||
         rootRef.current.userName ||
         'Kamu';
+      const nowMs = Date.now();
+      const rand = Math.random().toString(36).slice(2, 6);
+      const isReceivable = input.type === 'receivable';
+      const isReceivablePayment = input.type === 'receivable_payment';
+      const linkedDebtId =
+        input.debtId || (isReceivable ? `dbt_rec_${nowMs}_${rand}` : undefined);
+
       const newTx: TransactionItem = {
         ...input,
+        debtId: linkedDebtId,
         recordedBy: recorder,
-        id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: `tx_${nowMs}_${rand}`,
       };
+
+      const dirtySections: FirestoreSectionName[] =
+        isReceivable || (isReceivablePayment && Boolean(linkedDebtId))
+          ? ['wallets', 'transactions', 'workspaces']
+          : ['wallets', 'transactions'];
+
       updateActiveWorkspace(
-        (ws) => ({
-          ...ws,
-          transactions: [newTx, ...ws.transactions],
-          wallets: applyTxToWallets(ws.wallets, newTx, 1),
-        }),
-        ['wallets', 'transactions'],
+        (ws) => {
+          let nextDebts = ws.debts;
+          if (isReceivable && linkedDebtId) {
+            const exists = ws.debts.some((d) => d.id === linkedDebtId);
+            if (!exists) {
+              const counterparty = (input.counterparty || input.title || 'Teman').trim();
+              const newDebt: DebtRecord = {
+                id: linkedDebtId,
+                kind: 'receivable',
+                title: input.title || `Piutang ke ${counterparty}`,
+                counterparty,
+                totalAmount: input.amount,
+                remainingAmount: input.amount,
+                monthlyInstallment: 0,
+                dueDate: input.dueDate || '',
+                includedInNetWorth: true,
+              };
+              nextDebts = [newDebt, ...ws.debts];
+            }
+          } else if (isReceivablePayment && linkedDebtId) {
+            nextDebts = ws.debts.map((d) =>
+              d.id === linkedDebtId
+                ? { ...d, remainingAmount: Math.max(0, d.remainingAmount - input.amount) }
+                : d,
+            );
+          }
+
+          return {
+            ...ws,
+            transactions: [newTx, ...ws.transactions],
+            wallets: applyTxToWallets(ws.wallets, newTx, 1),
+            debts: nextDebts,
+          };
+        },
+        dirtySections,
       );
       return newTx;
     },
@@ -1103,17 +1160,57 @@ export function useTrackerStore() {
           if (oldTx) nextWallets = applyTxToWallets(nextWallets, oldTx, -1);
           const withMeta: TransactionItem = {
             ...updated,
+            debtId: updated.debtId ?? oldTx?.debtId,
             recordedBy: oldTx?.recordedBy || updated.recordedBy || editor,
             updatedBy: editor,
           };
           nextWallets = applyTxToWallets(nextWallets, withMeta, 1);
+
+          let nextDebts = ws.debts;
+          if (oldTx?.type === 'receivable' && withMeta.type === 'receivable' && oldTx.debtId) {
+            const delta = withMeta.amount - oldTx.amount;
+            nextDebts = ws.debts.map((d) => {
+              if (d.id !== oldTx.debtId) return d;
+              const counterparty = (withMeta.counterparty || d.counterparty || 'Teman').trim();
+              return {
+                ...d,
+                title: withMeta.title || d.title,
+                counterparty,
+                dueDate: withMeta.dueDate ?? d.dueDate,
+                totalAmount: Math.max(0, withMeta.amount),
+                remainingAmount: Math.max(
+                  0,
+                  Math.min(withMeta.amount, d.remainingAmount + delta),
+                ),
+              };
+            });
+          } else if (
+            oldTx?.type === 'receivable_payment' &&
+            withMeta.type === 'receivable_payment' &&
+            oldTx.debtId
+          ) {
+            const delta = withMeta.amount - oldTx.amount;
+            nextDebts = ws.debts.map((d) =>
+              d.id === oldTx.debtId
+                ? {
+                    ...d,
+                    remainingAmount: Math.max(
+                      0,
+                      Math.min(d.totalAmount, d.remainingAmount - delta),
+                    ),
+                  }
+                : d,
+            );
+          }
+
           return {
             ...ws,
             wallets: nextWallets,
+            debts: nextDebts,
             transactions: ws.transactions.map((t) => (t.id === updated.id ? withMeta : t)),
           };
         },
-        ['wallets', 'transactions'],
+        ['wallets', 'transactions', 'workspaces'],
       );
     },
     [updateActiveWorkspace, workspace.activeMemberName],
@@ -1125,13 +1222,27 @@ export function useTrackerStore() {
         (ws) => {
           const target = ws.transactions.find((t) => t.id === txId);
           if (!target) return ws;
+          let nextDebts = ws.debts;
+          if (target.type === 'receivable' && target.debtId) {
+            nextDebts = ws.debts.filter((d) => d.id !== target.debtId);
+          } else if (target.type === 'receivable_payment' && target.debtId) {
+            nextDebts = ws.debts.map((d) =>
+              d.id === target.debtId
+                ? {
+                    ...d,
+                    remainingAmount: Math.min(d.totalAmount, d.remainingAmount + target.amount),
+                  }
+                : d,
+            );
+          }
           return {
             ...ws,
             wallets: applyTxToWallets(ws.wallets, target, -1),
+            debts: nextDebts,
             transactions: ws.transactions.filter((t) => t.id !== txId),
           };
         },
-        ['wallets', 'transactions'],
+        ['wallets', 'transactions', 'workspaces'],
       );
     },
     [updateActiveWorkspace],
@@ -2068,8 +2179,9 @@ export function useTrackerStore() {
   );
 
   const payDebtInstallment = useCallback(
-    (debtId: string, amount: number, walletId?: string) => {
+    (debtId: string, amount: number, walletId?: string, date?: string, customNote?: string) => {
       if (amount <= 0) return;
+      const recorder = workspace.activeMemberName || rootRef.current.userName || 'Kamu';
       updateActiveWorkspace(
         (ws) => {
           const target = ws.debts.find((d) => d.id === debtId);
@@ -2078,19 +2190,27 @@ export function useTrackerStore() {
           let nextWallets = ws.wallets;
           let nextTxs = ws.transactions;
           if (walletId) {
+            const isReceivable = target.kind === 'receivable';
             const tx: TransactionItem = {
-              id: `tx_dbt_${Date.now()}`,
-              type: target.kind === 'debt' ? 'expense' : 'income',
+              id: `tx_dbt_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+              // Receivable repayment is NOT counted as monthly Income — it converts receivable asset back to cash.
+              type: isReceivable ? 'receivable_payment' : 'expense',
               amount: applied,
-              title:
-                target.kind === 'debt'
-                  ? `Cicilan Utang: ${target.title}`
-                  : `Pelunasan Piutang: ${target.title}`,
-              categoryId: target.kind === 'debt' ? 'cat_bills' : 'cat_freelance',
+              title: isReceivable
+                ? `Pelunasan Piutang: ${target.counterparty}`
+                : `Cicilan Utang: ${target.title}`,
+              categoryId: isReceivable ? 'receivable_payment' : 'cat_bills',
               walletId,
-              date: getTodayYMD(),
+              date: date || getTodayYMD(),
               time: getCurrentTimeHM(),
-              notes: `Pihak terkait: ${target.counterparty}`,
+              notes:
+                customNote?.trim() ||
+                (isReceivable
+                  ? `${target.title} · Pihak: ${target.counterparty}`
+                  : `Pihak terkait: ${target.counterparty}`),
+              debtId: target.id,
+              counterparty: target.counterparty,
+              recordedBy: recorder,
             };
             nextWallets = applyTxToWallets(nextWallets, tx, 1);
             nextTxs = [tx, ...nextTxs];
@@ -2109,7 +2229,7 @@ export function useTrackerStore() {
         ['wallets', 'transactions', 'workspaces'],
       );
     },
-    [updateActiveWorkspace],
+    [updateActiveWorkspace, workspace.activeMemberName],
   );
 
   const deleteDebtRecord = useCallback(
@@ -2468,10 +2588,24 @@ export function useTrackerStore() {
     const rows = ws.transactions.map((t) => {
       const cat =
         allCats.find((c) => c.id === t.categoryId)?.name ||
-        (t.type === 'transfer' ? 'Transfer' : 'Lainnya');
+        (t.type === 'transfer'
+          ? 'Transfer'
+          : t.type === 'receivable'
+            ? 'Piutang'
+            : t.type === 'receivable_payment'
+              ? 'Bayar Piutang'
+              : 'Lainnya');
       const wal = ws.wallets.find((w) => w.id === t.walletId)?.name || '-';
       const tipe =
-        t.type === 'income' ? 'Pemasukan' : t.type === 'expense' ? 'Pengeluaran' : 'Transfer';
+        t.type === 'income'
+          ? 'Pemasukan'
+          : t.type === 'expense'
+            ? 'Pengeluaran'
+            : t.type === 'receivable'
+              ? 'Piutang'
+              : t.type === 'receivable_payment'
+                ? 'Pelunasan Piutang'
+                : 'Transfer';
       const itemsText =
         t.items && t.items.length > 0
           ? t.items.map((it) => `${it.name} (${it.qty || 1}x Rp${it.price})`).join('; ')
@@ -2635,6 +2769,30 @@ export function useTrackerStore() {
         severity: daysLeft === 0 ? 'danger' : 'warning',
       });
     });
+
+    // H-3 (and overdue) reminders for unpaid Receivables (Piutang) with dueDate
+    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    workspace.debts
+      .filter((d) => d.kind === 'receivable' && d.remainingAmount > 0 && Boolean(d.dueDate))
+      .forEach((d) => {
+        const [y, m, day] = d.dueDate.split('-').map(Number);
+        if (!y || !m || !day) return;
+        const dueMs = new Date(y, m - 1, day).getTime();
+        const daysLeft = Math.round((dueMs - todayMidnight) / 86400000);
+        if (daysLeft <= 3) {
+          alerts.push({
+            id: `notif_rec_${d.id}`,
+            title:
+              daysLeft < 0
+                ? `Piutang lewat jatuh tempo! ${d.counterparty}`
+                : daysLeft === 0
+                  ? `Piutang jatuh tempo hari ini! ${d.counterparty}`
+                  : `Pengingat Piutang ${d.counterparty} (H-${daysLeft})`,
+            description: `${d.title} · Sisa ${formatRupiah(d.remainingAmount, false, true)}.`,
+            severity: daysLeft <= 0 ? 'danger' : 'warning',
+          });
+        }
+      });
 
     const totalBucketBalance = (workspace.buckets || []).reduce((sum, b) => sum + b.balance, 0);
     const totalBucketAllocationPct =

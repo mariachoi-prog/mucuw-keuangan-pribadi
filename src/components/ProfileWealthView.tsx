@@ -76,8 +76,15 @@ interface ProfileWealthViewProps {
   onPayCreditCard: (cardId: string, amount: number, walletId?: string) => void;
   onDeleteCreditCard: (id: string) => void;
   onAddDebtRecord: (input: Omit<DebtRecord, 'id'>) => void;
-  onPayDebtInstallment: (debtId: string, amount: number, walletId?: string) => void;
+  onPayDebtInstallment: (
+    debtId: string,
+    amount: number,
+    walletId?: string,
+    date?: string,
+    notes?: string,
+  ) => void;
   onDeleteDebtRecord: (id: string) => void;
+  onOpenRepayReceivable?: (debt: DebtRecord) => void;
   onToggleIncludeDebt: () => void;
   onToggleRoadmapStep: (stepId: string) => void;
   onSetPaydayDay: (day: number | null) => void;
@@ -191,6 +198,7 @@ export function ProfileWealthView({
   onAddDebtRecord,
   onPayDebtInstallment,
   onDeleteDebtRecord,
+  onOpenRepayReceivable,
   onToggleIncludeDebt,
   onToggleRoadmapStep,
   onSetPaydayDay,
@@ -1210,7 +1218,9 @@ export function ProfileWealthView({
                           {d.title}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          Jatuh tempo {formatShortDate(d.dueDate)}
+                          {d.dueDate
+                            ? `Jatuh tempo ${formatShortDate(d.dueDate)}`
+                            : 'Tanpa jatuh tempo'}
                         </p>
                       </div>
                       <button
@@ -1244,15 +1254,23 @@ export function ProfileWealthView({
                         <button
                           type="button"
                           onClick={() => {
+                            if (d.kind === 'receivable' && onOpenRepayReceivable) {
+                              onOpenRepayReceivable(d);
+                              return;
+                            }
                             setPayingDebt(d);
                             setDebtPayAmt(
                               String(d.monthlyInstallment > 0 ? d.monthlyInstallment : d.remainingAmount),
                             );
                             setDebtPayWallet(workspace.wallets[0]?.id || '');
                           }}
-                          className="flex-1 min-h-[38px] rounded-xl bg-pink-50 dark:bg-pink-950/50 text-pink-800 dark:text-pink-200 text-xs font-bold hover:bg-pink-100 cursor-pointer"
+                          className={`flex-1 min-h-[38px] px-2.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                            d.kind === 'receivable'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
+                              : 'bg-pink-50 dark:bg-pink-950/50 text-pink-800 dark:text-pink-200 hover:bg-pink-100'
+                          }`}
                         >
-                          {d.kind === 'debt' ? 'Catat Bayar Cicilan' : 'Catat Pelunasan Masuk'}
+                          {d.kind === 'debt' ? 'Catat Bayar Cicilan' : 'Tandai Lunas / Terima Bayaran'}
                         </button>
                         <button
                           type="button"

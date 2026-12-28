@@ -102,6 +102,8 @@ export function WalletDetailFlipModal({
       .flatMap((t): (TransactionItem & { dir: 'in' | 'out' })[] => {
         if (t.type === 'income' && t.walletId === wallet.id) return [{ ...t, dir: 'in' }];
         if (t.type === 'expense' && t.walletId === wallet.id) return [{ ...t, dir: 'out' }];
+        if (t.type === 'receivable' && t.walletId === wallet.id) return [{ ...t, dir: 'out' }];
+        if (t.type === 'receivable_payment' && t.walletId === wallet.id) return [{ ...t, dir: 'in' }];
         if (t.type === 'transfer') {
           if (t.toWalletId === wallet.id) return [{ ...t, dir: 'in' }];
           if (t.walletId === wallet.id) return [{ ...t, dir: 'out' }];
@@ -485,7 +487,11 @@ export function WalletDetailFlipModal({
                                   ? `Dari ${counterWalletName}`
                                   : `Ke ${counterWalletName}`
                                 : 'Transfer'
-                              : cat?.name || 'Lainnya'}
+                              : tx.type === 'receivable'
+                                ? `Piutang${tx.counterparty ? ` · ${tx.counterparty}` : ''}`
+                                : tx.type === 'receivable_payment'
+                                  ? `Bayar Piutang${tx.counterparty ? ` · ${tx.counterparty}` : ''}`
+                                  : cat?.name || 'Lainnya'}
                           </p>
                         </div>
                       </div>

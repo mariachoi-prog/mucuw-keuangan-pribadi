@@ -1201,12 +1201,30 @@ export function DashboardView({
                         className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                           tx.type === 'transfer'
                             ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400'
-                            : `${cat?.bgClass || 'bg-slate-100 dark:bg-slate-800'} ${cat?.colorClass || 'text-slate-600'}`
+                            : tx.type === 'receivable'
+                              ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400'
+                              : tx.type === 'receivable_payment'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
+                                : `${cat?.bgClass || 'bg-slate-100 dark:bg-slate-800'} ${cat?.colorClass || 'text-slate-600'}`
                         }`}
                       >
                         <CategoryIcon
-                          icon={tx.type === 'transfer' ? 'repeat' : cat?.icon || 'wallet'}
-                          emoji={tx.type === 'transfer' ? undefined : cat?.emoji}
+                          icon={
+                            tx.type === 'transfer'
+                              ? 'repeat'
+                              : tx.type === 'receivable' || tx.type === 'receivable_payment'
+                                ? 'wallet'
+                                : cat?.icon || 'wallet'
+                          }
+                          emoji={
+                            tx.type === 'transfer'
+                              ? undefined
+                              : tx.type === 'receivable'
+                                ? '🤝'
+                                : tx.type === 'receivable_payment'
+                                  ? '✅'
+                                  : cat?.emoji
+                          }
                           className="w-4 h-4"
                         />
                       </span>
@@ -1215,20 +1233,31 @@ export function DashboardView({
                           {tx.title}
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                          {tx.type === 'receivable'
+                            ? `Piutang${tx.counterparty ? ` · ${tx.counterparty}` : ''} · `
+                            : tx.type === 'receivable_payment'
+                              ? 'Bayar Piutang · '
+                              : ''}
                           {wal?.name || 'Rekening'} · {formatDateGroupLabel(tx.date)}
                         </p>
                       </div>
                     </div>
                     <span
                       className={`text-sm font-bold font-num shrink-0 ${
-                        tx.type === 'income'
+                        tx.type === 'income' || tx.type === 'receivable_payment'
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : tx.type === 'transfer'
                             ? 'text-sky-600 dark:text-sky-400'
-                            : 'text-rose-600 dark:text-rose-400'
+                            : tx.type === 'receivable'
+                              ? 'text-indigo-600 dark:text-indigo-400'
+                              : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
-                      {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
+                      {tx.type === 'income' || tx.type === 'receivable_payment'
+                        ? '+'
+                        : tx.type === 'expense' || tx.type === 'receivable'
+                          ? '-'
+                          : ''}
                       {formatRupiah(tx.amount)}
                     </span>
                   </button>
@@ -1587,12 +1616,30 @@ export function DashboardView({
                             className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                               tx.type === 'transfer'
                                 ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400'
-                                : `${cat?.bgClass || 'bg-slate-100 dark:bg-slate-800'} ${cat?.colorClass || 'text-slate-600'}`
+                                : tx.type === 'receivable'
+                                  ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400'
+                                  : tx.type === 'receivable_payment'
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
+                                    : `${cat?.bgClass || 'bg-slate-100 dark:bg-slate-800'} ${cat?.colorClass || 'text-slate-600'}`
                             }`}
                           >
                             <CategoryIcon
-                              icon={tx.type === 'transfer' ? 'repeat' : cat?.icon || 'wallet'}
-                              emoji={tx.type === 'transfer' ? undefined : cat?.emoji}
+                              icon={
+                                tx.type === 'transfer'
+                                  ? 'repeat'
+                                  : tx.type === 'receivable' || tx.type === 'receivable_payment'
+                                    ? 'wallet'
+                                    : cat?.icon || 'wallet'
+                              }
+                              emoji={
+                                tx.type === 'transfer'
+                                  ? undefined
+                                  : tx.type === 'receivable'
+                                    ? '🤝'
+                                    : tx.type === 'receivable_payment'
+                                      ? '✅'
+                                      : cat?.emoji
+                              }
                               className="w-4 h-4"
                             />
                           </span>
@@ -1601,20 +1648,31 @@ export function DashboardView({
                               {tx.title}
                             </p>
                             <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                              {tx.type === 'receivable'
+                                ? `Piutang${tx.counterparty ? ` · ${tx.counterparty}` : ''} · `
+                                : tx.type === 'receivable_payment'
+                                  ? 'Bayar Piutang · '
+                                  : ''}
                               {wal?.name || 'Rekening'} · {formatDateGroupLabel(tx.date)}
                             </p>
                           </div>
                         </div>
                         <span
                           className={`text-sm font-bold font-num shrink-0 ${
-                            tx.type === 'income'
+                            tx.type === 'income' || tx.type === 'receivable_payment'
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : tx.type === 'transfer'
                                 ? 'text-sky-600 dark:text-sky-400'
-                                : 'text-rose-600 dark:text-rose-400'
+                                : tx.type === 'receivable'
+                                  ? 'text-indigo-600 dark:text-indigo-400'
+                                  : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
-                          {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
+                          {tx.type === 'income' || tx.type === 'receivable_payment'
+                            ? '+'
+                            : tx.type === 'expense' || tx.type === 'receivable'
+                              ? '-'
+                              : ''}
                           {formatRupiah(tx.amount)}
                         </span>
                       </button>

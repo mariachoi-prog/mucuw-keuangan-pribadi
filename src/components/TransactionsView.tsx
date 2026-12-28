@@ -1,16 +1,24 @@
 import {
   Camera,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Download,
   Filter,
+  HandCoins,
   Search,
   Wallet,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { CategoryItem, TransactionItem, TransactionType, WorkspaceData } from '../types/tracker';
+import {
+  CategoryItem,
+  DebtRecord,
+  TransactionItem,
+  TransactionType,
+  WorkspaceData,
+} from '../types/tracker';
 import {
   formatDateGroupLabel,
   formatRupiah,
@@ -33,6 +41,7 @@ interface TransactionsViewProps {
   onOpenAiScan: () => void;
   onEditTx: (tx: TransactionItem) => void;
   onExportCsv: () => void;
+  onOpenRepayReceivable?: (debt: DebtRecord) => void;
 }
 
 export function TransactionsView({
@@ -43,6 +52,7 @@ export function TransactionsView({
   onOpenAiScan,
   onEditTx,
   onExportCsv,
+  onOpenRepayReceivable,
 }: TransactionsViewProps) {
   const now = new Date();
   const [timeTab, setTimeTab] = useState<TimeFilterTab>('bulan');
@@ -472,6 +482,8 @@ export function TransactionsView({
               <option value="expense">Hanya Pengeluaran</option>
               <option value="income">Hanya Pemasukan</option>
               <option value="transfer">Hanya Transfer</option>
+              <option value="receivable">Hanya Piutang (Dipinjamkan)</option>
+              <option value="receivable_payment">Hanya Pelunasan Piutang</option>
             </select>
             <select
               value={categoryFilter}
@@ -561,80 +573,153 @@ export function TransactionsView({
                   const toWal = tx.toWalletId
                     ? workspace.wallets.find((w) => w.id === tx.toWalletId)
                     : null;
+                  const linkedDebt =
+                    tx.type === 'receivable' && tx.debtId
+                      ? workspace.debts.find((d) => d.id === tx.debtId && d.kind === 'receivable')
+                      : null;
+                  const isPaidReceivable = Boolean(linkedDebt && linkedDebt.remainingAmount <= 0);
+                  const canRepayInline = Boolean(
+                    linkedDebt && linkedDebt.remainingAmount > 0 && onOpenRepayReceivable,
+                  );
 
                   return (
-                    <button
+                    <div
                       key={tx.id}
-                      type="button"
-                      onClick={() => onEditTx(tx)}
-                      className="w-full px-4 py-3 text-left hover:bg-sky-50/40 dark:hover:bg-slate-800/50 transition-colors space-y-2"
+                      className="px-4 py-3 hover:bg-sky-50/40 dark:hover:bg-slate-800/50 transition-colors space-y-2"
                     >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <span
-                            className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
-                              tx.type === 'transfer'
-                                ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400'
-                                : `${cat?.bgClass || 'bg-pink-50 dark:bg-slate-800'} ${cat?.colorClass || 'text-pink-600'}`
-                            }`}
-                          >
-                            <CategoryIcon
-                              icon={tx.type === 'transfer' ? 'repeat' : cat?.icon || 'wallet'}
-                              emoji={tx.type === 'transfer' ? undefined : cat?.emoji}
-                              className="w-4 h-4"
-                            />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                              {tx.title}
-                            </p>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                              {tx.type === 'transfer'
-                                ? `${wal?.name || 'Rekening'} → ${toWal?.name || 'Tujuan'}`
-                                : `${cat?.name || 'Kategori'} · ${wal?.name || 'Rekening'}`}
-                              {tx.recordedBy ? ` · Oleh ${tx.recordedBy}` : ''}
-                              {tx.updatedBy && tx.updatedBy !== tx.recordedBy
-                                ? ` (diubah ${tx.updatedBy})`
-                                : ''}
-                              {tx.notes ? ` · ${tx.notes}` : ''}
-                            </p>
+                      <button
+                        type="button"
+                        onClick={() => onEditTx(tx)}
+                        className="w-full text-left space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <span
+                              className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                                tx.type === 'transfer'
+                                  ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400'
+                                  : tx.type === 'receivable'
+                                    ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400'
+                                    : tx.type === 'receivable_payment'
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'
+                                      : `${cat?.bgClass || 'bg-pink-50 dark:bg-slate-800'} ${cat?.colorClass || 'text-pink-600'}`
+                              }`}
+                            >
+                              {tx.type === 'receivable' ? (
+                                <HandCoins className="w-4 h-4" />
+                              ) : tx.type === 'receivable_payment' ? (
+                                <CheckCircle2 className="w-4 h-4" />
+                              ) : (
+                                <CategoryIcon
+                                  icon={tx.type === 'transfer' ? 'repeat' : cat?.icon || 'wallet'}
+                                  emoji={tx.type === 'transfer' ? undefined : cat?.emoji}
+                                  className="w-4 h-4"
+                                />
+                              )}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                  {tx.title}
+                                </p>
+                                {tx.type === 'receivable' && linkedDebt && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                                      isPaidReceivable
+                                        ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
+                                        : 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300'
+                                    }`}
+                                  >
+                                    {isPaidReceivable ? 'Lunas' : 'Aktif'}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                                {tx.type === 'transfer'
+                                  ? `${wal?.name || 'Rekening'} → ${toWal?.name || 'Tujuan'}`
+                                  : tx.type === 'receivable'
+                                    ? `Piutang${tx.counterparty ? ` · ${tx.counterparty}` : ''} · ${wal?.name || 'Rekening'}`
+                                    : tx.type === 'receivable_payment'
+                                      ? `Bayar Piutang${tx.counterparty ? ` · ${tx.counterparty}` : ''} · ${wal?.name || 'Rekening'}`
+                                      : `${cat?.name || 'Kategori'} · ${wal?.name || 'Rekening'}`}
+                                {tx.recordedBy ? ` · Oleh ${tx.recordedBy}` : ''}
+                                {tx.updatedBy && tx.updatedBy !== tx.recordedBy
+                                  ? ` (diubah ${tx.updatedBy})`
+                                  : ''}
+                                {tx.notes ? ` · ${tx.notes}` : ''}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span
+                              className={`text-sm font-bold font-num whitespace-nowrap ${
+                                tx.type === 'income' || tx.type === 'receivable_payment'
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : tx.type === 'transfer'
+                                    ? 'text-sky-600 dark:text-sky-400'
+                                    : tx.type === 'receivable'
+                                      ? 'text-indigo-600 dark:text-indigo-400'
+                                      : 'text-pink-600 dark:text-pink-400'
+                              }`}
+                            >
+                              {tx.type === 'income' || tx.type === 'receivable_payment'
+                                ? '+'
+                                : tx.type === 'expense' || tx.type === 'receivable'
+                                  ? '-'
+                                  : ''}
+                              {formatRupiah(tx.amount)}
+                            </span>
+                            {tx.type === 'receivable' && (
+                              <p className="text-[10px] font-semibold text-indigo-500 dark:text-indigo-300">
+                                Piutang
+                              </p>
+                            )}
+                            {tx.type === 'receivable_payment' && (
+                              <p className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                Pelunasan
+                              </p>
+                            )}
                           </div>
                         </div>
-                        <span
-                          className={`text-sm font-bold font-num shrink-0 whitespace-nowrap ${
-                            tx.type === 'income'
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : tx.type === 'transfer'
-                                ? 'text-sky-600 dark:text-sky-400'
-                                : 'text-pink-600 dark:text-pink-400'
-                          }`}
-                        >
-                          {tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}
-                          {formatRupiah(tx.amount)}
-                        </span>
-                      </div>
 
-                      {tx.items && tx.items.length > 0 && (
-                        <div className="ml-13 pl-3 border-l border-pink-200 dark:border-slate-700 space-y-0.5">
-                          {tx.items.slice(0, 5).map((item, i) => (
-                            <div
-                              key={i}
-                              className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400"
-                            >
-                              <span className="truncate pr-2">
-                                {item.name} {item.qty && item.qty > 1 ? `(${item.qty}x)` : ''}
-                              </span>
-                              <span className="font-num shrink-0">{formatRupiah(item.price)}</span>
-                            </div>
-                          ))}
-                          {tx.items.length > 5 && (
-                            <p className="text-[11px] text-pink-600 dark:text-pink-400 font-medium">
-                              +{tx.items.length - 5} barang lainnya
-                            </p>
-                          )}
+                        {tx.items && tx.items.length > 0 && (
+                          <div className="ml-13 pl-3 border-l border-pink-200 dark:border-slate-700 space-y-0.5">
+                            {tx.items.slice(0, 5).map((item, i) => (
+                              <div
+                                key={i}
+                                className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400"
+                              >
+                                <span className="truncate pr-2">
+                                  {item.name} {item.qty && item.qty > 1 ? `(${item.qty}x)` : ''}
+                                </span>
+                                <span className="font-num shrink-0">{formatRupiah(item.price)}</span>
+                              </div>
+                            ))}
+                            {tx.items.length > 5 && (
+                              <p className="text-[11px] text-pink-600 dark:text-pink-400 font-medium">
+                                +{tx.items.length - 5} barang lainnya
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </button>
+
+                      {canRepayInline && linkedDebt && onOpenRepayReceivable && (
+                        <div className="pl-13 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-num">
+                            Sisa tagihan: <strong className="text-indigo-600 dark:text-indigo-300">{formatRupiah(linkedDebt.remainingAmount)}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onOpenRepayReceivable(linkedDebt)}
+                            className="min-h-[32px] px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1 hover:bg-emerald-100 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Tandai Lunas / Terima Bayaran</span>
+                          </button>
                         </div>
                       )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>
