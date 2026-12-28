@@ -491,11 +491,13 @@ export default function App() {
         editingTx={editingTx}
         initial={txInitial}
         onSaveNew={store.addTransaction}
+        onSaveBatch={store.addTransactionsBatch}
         onSaveEdit={store.updateTransaction}
         onDelete={store.deleteTransaction}
         onQuickAddWallet={store.addWallet}
         onSwitchToAiScan={() => openAiScan()}
         onQuickRepayReceivable={(debt) => setRepayingReceivable(debt)}
+        onNotify={(message) => setScanToast({ kind: 'success', message })}
       />
 
       <NetBalanceModal

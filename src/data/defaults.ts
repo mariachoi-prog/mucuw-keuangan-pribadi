@@ -95,6 +95,15 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     bgClass: 'bg-emerald-50 dark:bg-emerald-950/50',
   },
   {
+    id: 'cat_admin_fee',
+    name: 'Biaya Admin',
+    type: 'expense',
+    icon: 'zap',
+    emoji: '🏦',
+    colorClass: 'text-amber-700 dark:text-amber-300',
+    bgClass: 'bg-amber-50 dark:bg-amber-950/50',
+  },
+  {
     id: 'cat_salary',
     name: 'Gaji & Tunjangan',
     type: 'income',
@@ -147,7 +156,7 @@ export const WALLET_PRESETS = [
   { name: 'e-Money Mandiri', institution: 'Mandiri E-Money', group: 'emoney' as const },
   { name: 'TapCash BNI', institution: 'BNI E-Money', group: 'emoney' as const },
   { name: 'Brizzi BRI', institution: 'BRI E-Money', group: 'emoney' as const },
-  { name: 'Cash (Tunai)', institution: 'Uang Tunai', group: 'cash' as const },
+  { name: 'Cash / Tunai', institution: 'Uang Tunai', group: 'cash' as const },
 ];
 
 export const FINANCE_QUOTES = [

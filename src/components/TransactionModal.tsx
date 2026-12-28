@@ -2,9 +2,11 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  Banknote,
   Camera,
   CheckCircle2,
   HandCoins,
+  Landmark,
   Plus,
   Trash2,
   Wallet,
@@ -25,8 +27,11 @@ import { formatRupiah, getCurrentTimeHM, getTodayYMD } from '../utils/format';
 import { CategoryIcon } from './CategoryIcon';
 import { PawPrintIcon } from './PawAccent';
 
+type TransferSubMode = 'bank' | 'withdraw_cash' | 'deposit_cash';
+
 export interface TxModalInitial {
   type?: TransactionType;
+  transferMode?: TransferSubMode;
   walletId?: string;
   title?: string;
   amount?: number;
@@ -47,14 +52,21 @@ interface TransactionModalProps {
   editingTx: TransactionItem | null;
   initial?: TxModalInitial | null;
   onSaveNew: (tx: Omit<TransactionItem, 'id'>) => void;
+  onSaveBatch?: (txs: Omit<TransactionItem, 'id'>[]) => void;
   onSaveEdit: (tx: TransactionItem) => void;
   onDelete: (txId: string) => void;
   onQuickAddWallet: (input: Omit<WalletAccount, 'id' | 'updatedAt'>) => WalletAccount;
   onSwitchToAiScan?: () => void;
   onQuickRepayReceivable?: (debt: DebtRecord) => void;
+  onNotify?: (message: string) => void;
 }
 
 const PRESET_AMOUNTS = [20000, 50000, 100000, 250000];
+const ADMIN_FEE_PRESETS = [2500, 4000, 6500, 10000];
+
+function isCashWallet(wallet: WalletAccount): boolean {
+  return wallet.group === 'cash' || /\b(cash|tunai)\b/i.test(wallet.name);
+}
 
 export function TransactionModal({
   open,
@@ -67,13 +79,18 @@ export function TransactionModal({
   editingTx,
   initial,
   onSaveNew,
+  onSaveBatch,
   onSaveEdit,
   onDelete,
   onQuickAddWallet,
   onSwitchToAiScan,
   onQuickRepayReceivable,
+  onNotify,
 }: TransactionModalProps) {
   const [type, setType] = useState<TransactionType>('expense');
+  const [transferMode, setTransferMode] = useState<TransferSubMode>('bank');
+  const [adminFeeStr, setAdminFeeStr] = useState('');
+  const [autoCreatedCashNotice, setAutoCreatedCashNotice] = useState(false);
   const [amountStr, setAmountStr] = useState('');
   const [title, setTitle] = useState('');
   const [categoryId, setCategoryId] = useState('cat_food');
@@ -94,6 +111,7 @@ export function TransactionModal({
   const [quickWalletBal, setQuickWalletBal] = useState('');
 
   const wasOpenRef = useRef(false);
+  const createdCashRef = useRef<WalletAccount | null>(null);
 
   // Initialize form ONLY when modal opens (or editingTx changes), so adding a quick wallet won't clear typed inputs
   useEffect(() => {
@@ -107,8 +125,19 @@ export function TransactionModal({
 
     setError(null);
     setShowQuickWallet(false);
+    setAdminFeeStr('');
+    setAutoCreatedCashNotice(false);
     if (editingTx) {
       setType(editingTx.type);
+      if (editingTx.type === 'transfer') {
+        const src = wallets.find((w) => w.id === editingTx.walletId);
+        const dst = wallets.find((w) => w.id === editingTx.toWalletId);
+        if (dst && isCashWallet(dst)) setTransferMode('withdraw_cash');
+        else if (src && isCashWallet(src)) setTransferMode('deposit_cash');
+        else setTransferMode('bank');
+      } else {
+        setTransferMode('bank');
+      }
       setAmountStr(String(editingTx.amount));
       setTitle(editingTx.title);
       setCategoryId(editingTx.categoryId);
@@ -126,6 +155,7 @@ export function TransactionModal({
     }
     const initType = initial?.type || 'expense';
     setType(initType);
+    setTransferMode(initial?.transferMode || 'bank');
     setAmountStr(initial?.amount ? String(initial.amount) : '');
     setTitle(initial?.title || '');
     setCategoryId(
@@ -139,6 +169,17 @@ export function TransactionModal({
     setDueDate(initial?.dueDate || '');
     setRecordedBy(activeMemberName);
   }, [activeMemberName, editingTx, existingReceivables, initial, open, wallets]);
+
+  // Clear local newly-created cash ref once it arrives via wallets prop (or modal closes)
+  useEffect(() => {
+    if (!open) {
+      createdCashRef.current = null;
+      return;
+    }
+    if (createdCashRef.current && wallets.some((w) => w.id === createdCashRef.current?.id)) {
+      createdCashRef.current = null;
+    }
+  }, [open, wallets]);
 
   // Ensure walletId auto-fills if wallets arrive asynchronously while empty
   useEffect(() => {
@@ -177,6 +218,51 @@ export function TransactionModal({
   }, [editingTx, existingReceivables]);
 
   if (!open) return null;
+
+  // Combine props wallets + just-created Cash / Tunai wallet so selection renders without flicker
+  const effectiveWallets =
+    createdCashRef.current && !wallets.some((w) => w.id === createdCashRef.current?.id)
+      ? [...wallets, createdCashRef.current]
+      : wallets;
+
+  const ensureCashWallet = (): WalletAccount => {
+    const existing = effectiveWallets.find((w) => isCashWallet(w));
+    if (existing) {
+      setAutoCreatedCashNotice(false);
+      return existing;
+    }
+    const created = onQuickAddWallet({
+      name: 'Cash / Tunai',
+      institution: 'Uang Tunai',
+      group: 'cash',
+      balance: 0,
+    });
+    createdCashRef.current = created;
+    setAutoCreatedCashNotice(true);
+    return created;
+  };
+
+  const handleTransferModeSwitch = (nextMode: TransferSubMode) => {
+    setTransferMode(nextMode);
+    setError(null);
+    if (nextMode === 'bank') {
+      setAutoCreatedCashNotice(false);
+      return;
+    }
+    const cashWallet = ensureCashWallet();
+    const firstNonCash = effectiveWallets.find((w) => w.id !== cashWallet.id);
+    if (nextMode === 'withdraw_cash') {
+      setToWalletId(cashWallet.id);
+      if (!walletId || walletId === cashWallet.id) {
+        if (firstNonCash) setWalletId(firstNonCash.id);
+      }
+    } else if (nextMode === 'deposit_cash') {
+      setWalletId(cashWallet.id);
+      if (!toWalletId || toWalletId === cashWallet.id) {
+        if (firstNonCash) setToWalletId(firstNonCash.id);
+      }
+    }
+  };
 
   const handleTypeSwitch = (nextType: TransactionType) => {
     setType(nextType);
@@ -233,14 +319,26 @@ export function TransactionModal({
       return;
     }
 
+    const adminFee =
+      type === 'transfer' && !editingTx
+        ? Number(adminFeeStr.replace(/[^0-9]/g, '')) || 0
+        : 0;
     const catName = categories.find((c) => c.id === categoryId)?.name || 'Transaksi';
     const cleanBorrower = counterparty.trim();
+    const toWalletName =
+      effectiveWallets.find((w) => w.id === toWalletId)?.name || 'Rekening Tujuan';
+    const defaultTransferTitle =
+      transferMode === 'withdraw_cash'
+        ? 'Tarik / Tukar Cash'
+        : transferMode === 'deposit_cash'
+          ? `Setor Cash ke ${toWalletName}`
+          : 'Transfer Antar Rekening';
     const finalTitle =
       type === 'receivable'
         ? title.trim() || notes.trim() || `Piutang ke ${cleanBorrower}`
         : type === 'receivable_payment'
           ? title.trim() || `Pelunasan Piutang: ${cleanBorrower || 'Teman'}`
-          : title.trim() || (type === 'transfer' ? 'Transfer Antar Rekening' : catName);
+          : title.trim() || (type === 'transfer' ? defaultTransferTitle : catName);
 
     const payload: Omit<TransactionItem, 'id'> = {
       type,
@@ -271,6 +369,29 @@ export function TransactionModal({
 
     if (editingTx) {
       onSaveEdit({ ...payload, id: editingTx.id });
+    } else if (type === 'transfer' && adminFee > 0) {
+      const feeTx: Omit<TransactionItem, 'id'> = {
+        type: 'expense',
+        amount: adminFee,
+        title: `Biaya Admin · ${finalTitle}`,
+        categoryId: 'cat_admin_fee',
+        walletId,
+        date: payload.date,
+        time: payload.time,
+        notes: notes.trim()
+          ? `Biaya admin ${defaultTransferTitle.toLowerCase()} (${notes.trim()})`
+          : `Biaya admin ${defaultTransferTitle.toLowerCase()}`,
+        recordedBy: payload.recordedBy,
+      };
+      if (onSaveBatch) {
+        onSaveBatch([payload, feeTx]);
+      } else {
+        onSaveNew(payload);
+        onSaveNew(feeTx);
+      }
+      onNotify?.(
+        `${finalTitle} (${formatRupiah(amount)}) + Biaya Admin (${formatRupiah(adminFee)}) berhasil dicatat!`,
+      );
     } else {
       onSaveNew(payload);
     }
@@ -367,6 +488,55 @@ export function TransactionModal({
                 <HandCoins className="w-3.5 h-3.5 shrink-0" />
                 <span>Piutang</span>
               </button>
+            </div>
+          )}
+
+          {/* 3 Pill Pintasan di Tab Transfer: Antar Bank / E-Wallet, Tarik / Tukar Cash, Setor Cash */}
+          {type === 'transfer' && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleTransferModeSwitch('bank')}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-full border text-[11px] font-bold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                    transferMode === 'bank'
+                      ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white border-transparent shadow-sm'
+                      : 'bg-white dark:bg-slate-800 border-sky-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-400'
+                  }`}
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                  <span>Antar Bank / E-Wallet</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTransferModeSwitch('withdraw_cash')}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-full border text-[11px] font-bold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                    transferMode === 'withdraw_cash'
+                      ? 'bg-gradient-to-r from-pink-500 to-sky-500 text-white border-transparent shadow-sm'
+                      : 'bg-white dark:bg-slate-800 border-pink-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-pink-400'
+                  }`}
+                >
+                  <Banknote className="w-3.5 h-3.5 shrink-0" />
+                  <span>Tarik / Tukar Cash</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTransferModeSwitch('deposit_cash')}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-full border text-[11px] font-bold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                    transferMode === 'deposit_cash'
+                      ? 'bg-gradient-to-r from-emerald-500 to-sky-500 text-white border-transparent shadow-sm'
+                      : 'bg-white dark:bg-slate-800 border-emerald-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-emerald-400'
+                  }`}
+                >
+                  <Landmark className="w-3.5 h-3.5 shrink-0" />
+                  <span>Setor Cash</span>
+                </button>
+              </div>
+              {autoCreatedCashNotice && (
+                <div className="px-3 py-2 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  Dompet <strong>Cash / Tunai</strong> otomatis dibuat dengan saldo awal Rp 0 dan langsung dipilih.
+                </div>
+              )}
             </div>
           )}
 
@@ -485,7 +655,11 @@ export function TransactionModal({
                   : type === 'receivable_payment'
                     ? 'cth: pelunasan pinjaman'
                     : type === 'transfer'
-                      ? 'cth: Pindah dana belanja mingguan'
+                      ? transferMode === 'withdraw_cash'
+                        ? 'cth: Tarik tunai ATM / tukar cash di konter'
+                        : transferMode === 'deposit_cash'
+                          ? 'cth: Setor tunai ke rekening bank'
+                          : 'cth: Pindah dana belanja mingguan'
                       : type === 'income'
                         ? 'cth: Gaji bulanan, proyek desain'
                         : 'cth: Makan siang, isi bensin'
@@ -546,10 +720,12 @@ export function TransactionModal({
                 <Wallet className="w-3.5 h-3.5 text-sky-500" />
                 <span>
                   {type === 'transfer' || type === 'receivable'
-                    ? `Pilih Aset / Rekening Sumber (${wallets.length} dompet)`
+                    ? transferMode === 'deposit_cash' && type === 'transfer'
+                      ? `Rekening Sumber (Cash / Tunai)`
+                      : `Pilih Aset / Rekening Sumber (${effectiveWallets.length} dompet)`
                     : type === 'income' || type === 'receivable_payment'
-                      ? `Pilih Aset / Rekening Masuk (${wallets.length} dompet)`
-                      : `Pilih Aset / Rekening (${wallets.length} dompet)`}
+                      ? `Pilih Aset / Rekening Masuk (${effectiveWallets.length} dompet)`
+                      : `Pilih Aset / Rekening (${effectiveWallets.length} dompet)`}
                 </span>
               </label>
               <button
@@ -562,7 +738,7 @@ export function TransactionModal({
               </button>
             </div>
 
-            {wallets.length === 0 ? (
+            {effectiveWallets.length === 0 ? (
               <div className="p-3.5 rounded-2xl bg-sky-50/70 dark:bg-slate-800 border border-sky-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2">
                 <span>Belum ada dompet. Buat dompet pertamamu sekarang.</span>
                 <button
@@ -575,7 +751,7 @@ export function TransactionModal({
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {wallets.map((w) => {
+                {effectiveWallets.map((w) => {
                   const selected = walletId === w.id;
                   return (
                     <button
@@ -602,37 +778,119 @@ export function TransactionModal({
           </div>
 
           {/* Rekening Tujuan Transfer (Tampil Lengkap Tanpa Batas) */}
-          {type === 'transfer' && wallets.length > 0 && (
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Ke Rekening Tujuan
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {wallets
-                  .filter((w) => w.id !== walletId)
-                  .map((w) => {
-                    const selected = toWalletId === w.id;
-                    return (
-                      <button
-                        key={w.id}
-                        type="button"
-                        onClick={() => setToWalletId(w.id)}
-                        className={`min-h-[52px] px-3 py-2 rounded-2xl border text-left transition-all flex flex-col justify-center ${
-                          selected
-                            ? 'border-sky-400 bg-gradient-to-br from-pink-50 via-white to-sky-50 dark:from-pink-950/50 dark:to-sky-950/60 ring-2 ring-sky-300/60 dark:ring-sky-700 shadow-xs'
-                            : 'border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:border-pink-300'
-                        }`}
-                      >
-                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate w-full">
-                          {w.name}
-                        </span>
-                        <span className="text-[11px] font-semibold font-num text-pink-600 dark:text-pink-300 truncate w-full">
-                          {formatRupiah(w.balance)}
-                        </span>
-                      </button>
-                    );
-                  })}
+          {type === 'transfer' && effectiveWallets.length > 0 && (
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  {transferMode === 'withdraw_cash'
+                    ? 'Ke Rekening Tujuan (Cash / Tunai)'
+                    : 'Ke Rekening Tujuan'}
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {effectiveWallets
+                    .filter((w) => w.id !== walletId)
+                    .map((w) => {
+                      const selected = toWalletId === w.id;
+                      return (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => setToWalletId(w.id)}
+                          className={`min-h-[52px] px-3 py-2 rounded-2xl border text-left transition-all flex flex-col justify-center ${
+                            selected
+                              ? 'border-sky-400 bg-gradient-to-br from-pink-50 via-white to-sky-50 dark:from-pink-950/50 dark:to-sky-950/60 ring-2 ring-sky-300/60 dark:ring-sky-700 shadow-xs'
+                              : 'border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:border-pink-300'
+                          }`}
+                        >
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate w-full">
+                            {w.name}
+                          </span>
+                          <span className="text-[11px] font-semibold font-num text-pink-600 dark:text-pink-300 truncate w-full">
+                            {formatRupiah(w.balance)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
               </div>
+
+              {/* Biaya Admin (Opsional) */}
+              {!editingTx && (
+                <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-50/70 via-white to-pink-50/60 dark:from-amber-950/25 dark:via-slate-900 dark:to-pink-950/20 border border-amber-200/70 dark:border-amber-800/60 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Biaya Admin (Opsional)
+                    </label>
+                    <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                      Otomatis dicatat sebagai Pengeluaran
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-amber-600">
+                      Rp
+                    </span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      value={adminFeeStr}
+                      onChange={(e) => setAdminFeeStr(e.target.value)}
+                      placeholder="0 (cth: fee ATM / tukar cash)"
+                      className="w-full h-10 pl-9 pr-3 rounded-xl bg-white dark:bg-slate-800 border border-amber-200/80 dark:border-slate-700 text-sm font-semibold font-num text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ADMIN_FEE_PRESETS.map((fee) => (
+                      <button
+                        key={fee}
+                        type="button"
+                        onClick={() => setAdminFeeStr(String(fee))}
+                        className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/40 border border-amber-200/70 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-300 font-num"
+                      >
+                        {formatRupiah(fee)}
+                      </button>
+                    ))}
+                    {adminFeeStr && (
+                      <button
+                        type="button"
+                        onClick={() => setAdminFeeStr('')}
+                        className="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200/70 dark:border-rose-800 text-[11px] font-semibold text-rose-600 dark:text-rose-300"
+                      >
+                        Gratis
+                      </button>
+                    )}
+                  </div>
+                  {(() => {
+                    const amt = Number(amountStr.replace(/[^0-9]/g, '')) || 0;
+                    const fee = Number(adminFeeStr.replace(/[^0-9]/g, '')) || 0;
+                    if (fee <= 0 || amt <= 0) return null;
+                    const srcName = effectiveWallets.find((w) => w.id === walletId)?.name || 'Sumber';
+                    const dstName = effectiveWallets.find((w) => w.id === toWalletId)?.name || 'Tujuan';
+                    return (
+                      <div className="pt-2 border-t border-amber-200/60 dark:border-slate-700 space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                        <div className="flex justify-between gap-2">
+                          <span className="truncate">Keluar dari <strong>{srcName}</strong></span>
+                          <span className="font-bold font-num text-rose-600 dark:text-rose-400 shrink-0">
+                            -{formatRupiah(amt + fee)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span className="truncate">Masuk ke <strong>{dstName}</strong> (Transfer)</span>
+                          <span className="font-bold font-num text-sky-600 dark:text-sky-400 shrink-0">
+                            +{formatRupiah(amt)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span>Pengeluaran <strong>Biaya Admin</strong></span>
+                          <span className="font-bold font-num text-amber-700 dark:text-amber-300 shrink-0">
+                            {formatRupiah(fee)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
             </div>
           )}
 
@@ -786,7 +1044,11 @@ export function TransactionModal({
                   ? 'Simpan Perubahan'
                   : type === 'receivable'
                     ? 'Simpan Piutang'
-                    : 'Simpan Transaksi'}
+                    : type === 'transfer' && transferMode === 'withdraw_cash'
+                      ? 'Simpan Tarik Cash'
+                      : type === 'transfer' && transferMode === 'deposit_cash'
+                        ? 'Simpan Setor Cash'
+                        : 'Simpan Transaksi'}
               </span>
             </button>
           </div>
