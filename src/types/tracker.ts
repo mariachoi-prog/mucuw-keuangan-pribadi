@@ -4,7 +4,8 @@ export type MainTab =
   | 'rencana'
   | 'komunitas'
   | 'profil'
-  | 'kesehatan';
+  | 'kesehatan'
+  | 'lainnya';
 
 export type WealthChapter =
   | 'bulan-ini'

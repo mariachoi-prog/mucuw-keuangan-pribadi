@@ -109,6 +109,80 @@ html[data-privacy-blur='true'] .privacy-exempt * {
   transform: rotateY(180deg);
 }
 
+.gingham-pink {
+  background-color: #ffe8f2;
+  background-image:
+    linear-gradient(90deg, rgba(249, 168, 212, 0.34) 50%, transparent 50%),
+    linear-gradient(rgba(249, 168, 212, 0.34) 50%, transparent 50%);
+  background-size: 28px 28px;
+}
+
+.gingham-sky {
+  background-color: #e4f4ff;
+  background-image:
+    linear-gradient(90deg, rgba(125, 211, 252, 0.34) 50%, transparent 50%),
+    linear-gradient(rgba(125, 211, 252, 0.34) 50%, transparent 50%);
+  background-size: 28px 28px;
+}
+
+.gingham-lilac {
+  background-color: #f3e8ff;
+  background-image:
+    linear-gradient(90deg, rgba(216, 180, 254, 0.34) 50%, transparent 50%),
+    linear-gradient(rgba(216, 180, 254, 0.34) 50%, transparent 50%);
+  background-size: 28px 28px;
+}
+
+.gingham-mint {
+  background-color: #e6fbf5;
+  background-image:
+    linear-gradient(90deg, rgba(110, 231, 183, 0.3) 50%, transparent 50%),
+    linear-gradient(rgba(110, 231, 183, 0.3) 50%, transparent 50%);
+  background-size: 28px 28px;
+}
+
+html.dark .gingham-pink {
+  background-color: #351a2a;
+  background-image:
+    linear-gradient(90deg, rgba(244, 114, 182, 0.16) 50%, transparent 50%),
+    linear-gradient(rgba(244, 114, 182, 0.16) 50%, transparent 50%);
+}
+
+html.dark .gingham-sky {
+  background-color: #102a40;
+  background-image:
+    linear-gradient(90deg, rgba(56, 189, 248, 0.16) 50%, transparent 50%),
+    linear-gradient(rgba(56, 189, 248, 0.16) 50%, transparent 50%);
+}
+
+html.dark .gingham-lilac {
+  background-color: #24193b;
+  background-image:
+    linear-gradient(90deg, rgba(192, 132, 252, 0.16) 50%, transparent 50%),
+    linear-gradient(rgba(192, 132, 252, 0.16) 50%, transparent 50%);
+}
+
+html.dark .gingham-mint {
+  background-color: #102f2b;
+  background-image:
+    linear-gradient(90deg, rgba(52, 211, 153, 0.14) 50%, transparent 50%),
+    linear-gradient(rgba(52, 211, 153, 0.14) 50%, transparent 50%);
+}
+
+.sticker-icon {
+  border: 3px solid #ffffff;
+  box-shadow:
+    0 5px 14px -6px rgba(56, 189, 248, 0.28),
+    0 3px 10px -4px rgba(244, 114, 182, 0.26);
+}
+
+html.dark .sticker-icon {
+  border-color: rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 6px 14px -6px rgba(14, 165, 233, 0.35),
+    0 4px 10px -4px rgba(236, 72, 153, 0.3);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

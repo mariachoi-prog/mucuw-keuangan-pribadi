@@ -13,6 +13,7 @@ import { FirebaseConfigModal } from './components/FirebaseConfigModal';
 import { GmailAuthScreen } from './components/GmailAuthScreen';
 import { HeaderModals } from './components/HeaderModals';
 import { HealthView } from './components/HealthView';
+import { LainnyaView } from './components/LainnyaView';
 import { NetBalanceModal } from './components/NetBalanceModal';
 import { PlanView } from './components/PlanView';
 import { ProfileWealthView } from './components/ProfileWealthView';
@@ -160,29 +161,62 @@ export default function App() {
     setHeaderModal('help');
   };
 
+  const isBusinessWorkspaceName = (name: string) =>
+    /bisnis|usaha|toko|warung|pos|kasir|outlet|dagang/i.test(name);
+
+  const businessWorkspace = store.root.workspaces.find((ws) => isBusinessWorkspaceName(ws.name));
+  const personalWorkspace =
+    store.root.workspaces.find((ws) => ws.id === 'ws_personal') ||
+    store.root.workspaces.find((ws) => !isBusinessWorkspaceName(ws.name)) ||
+    store.root.workspaces[0];
+
+  const handleSwitchPersonalBusiness = (toBusiness: boolean) => {
+    if (toBusiness !== store.root.businessMode) {
+      store.toggleBusinessMode();
+    }
+    if (toBusiness && businessWorkspace && store.workspace.id !== businessWorkspace.id) {
+      store.switchWorkspace(businessWorkspace.id);
+    } else if (!toBusiness && personalWorkspace && store.workspace.id !== personalWorkspace.id) {
+      store.switchWorkspace(personalWorkspace.id);
+    }
+  };
+
+  const handleCreateBusinessWorkspace = () => {
+    store.createWorkspace('Bisnis & Usaha');
+    if (!store.root.businessMode) {
+      store.toggleBusinessMode();
+    }
+    setScanToast({
+      kind: 'success',
+      message: 'Ruang kerja "Bisnis & Usaha" siap dipakai terpisah dari dompet pribadimu!',
+    });
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#F0F9FF] via-[#F8FBFF] to-[#FDF2F8] dark:from-[#090D18] dark:via-[#0F172A] dark:to-[#1E1124] text-slate-900 dark:text-slate-100 transition-colors">
-      <TopBar
-        workspaces={store.root.workspaces}
-        activeWorkspace={store.workspace}
-        darkMode={store.root.darkMode}
-        simpleMode={store.root.simpleMode}
-        businessMode={store.root.businessMode}
-        privacyMode={privacyMode}
-        alertCount={store.derived.alerts.length}
-        onToggleDarkMode={store.toggleDarkMode}
-        onToggleBusinessMode={store.toggleBusinessMode}
-        onTogglePrivacyMode={() => setPrivacyMode((prev) => !prev)}
-        onSelectWorkspace={store.switchWorkspace}
-        onCreateWorkspace={store.createWorkspace}
-        onOpenMenu={() => setHeaderModal('menu')}
-        onOpenHelp={handleOpenHelp}
-        onOpenCollab={() => setHeaderModal('collab')}
-        onOpenNotifications={() => setHeaderModal('notifications')}
-        onOpenSettings={() => setHeaderModal('settings')}
-      />
+      <div className={activeTab === 'beranda' ? 'hidden sm:block' : 'block'}>
+        <TopBar
+          workspaces={store.root.workspaces}
+          activeWorkspace={store.workspace}
+          darkMode={store.root.darkMode}
+          simpleMode={store.root.simpleMode}
+          businessMode={store.root.businessMode}
+          privacyMode={privacyMode}
+          alertCount={store.derived.alerts.length}
+          onToggleDarkMode={store.toggleDarkMode}
+          onToggleBusinessMode={() => handleSwitchPersonalBusiness(!store.root.businessMode)}
+          onTogglePrivacyMode={() => setPrivacyMode((prev) => !prev)}
+          onSelectWorkspace={store.switchWorkspace}
+          onCreateWorkspace={store.createWorkspace}
+          onOpenMenu={() => setHeaderModal('menu')}
+          onOpenHelp={handleOpenHelp}
+          onOpenCollab={() => setHeaderModal('collab')}
+          onOpenNotifications={() => setHeaderModal('notifications')}
+          onOpenSettings={() => setHeaderModal('settings')}
+        />
+      </div>
 
-      <main className="mx-auto max-w-6xl px-3 sm:px-6 pt-4 pb-36 sm:pb-28">
+      <main className="mx-auto max-w-6xl px-3.5 sm:px-6 pt-3 sm:pt-4 pb-32 sm:pb-28">
         {store.syncError && (
           <div className="mb-4 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-rose-800 dark:text-rose-200">
             <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
@@ -215,6 +249,9 @@ export default function App() {
             userLevel={store.derived.userLevel}
             simpleMode={store.root.simpleMode}
             businessMode={store.root.businessMode}
+            privacyMode={privacyMode}
+            alertCount={store.derived.alerts.length}
+            hasSeparateBusinessWorkspace={Boolean(businessWorkspace)}
             workspace={store.workspace}
             categories={store.categories}
             totalWalletBalance={store.derived.totalWalletBalance}
@@ -225,6 +262,14 @@ export default function App() {
             syncError={store.syncError}
             onForceSync={() => void store.forceSyncToCloud()}
             onSetSimpleMode={store.setSimpleMode}
+            onTogglePrivacyMode={() => setPrivacyMode((prev) => !prev)}
+            onSwitchPersonalBusiness={handleSwitchPersonalBusiness}
+            onCreateBusinessWorkspace={handleCreateBusinessWorkspace}
+            onOpenNotifications={() => setHeaderModal('notifications')}
+            onOpenSplitBill={() => {
+              setSplitBillInitial(null);
+              setSplitBillOpen(true);
+            }}
             onDismissOnboarding={() => store.dismissOnboarding(true)}
             onToggleSeedTomorrow={() => store.toggleOnboardingStep('seed_tomorrow')}
             onAddWallet={store.addWallet}
@@ -371,6 +416,36 @@ export default function App() {
             grossAssets={store.derived.grossAssets}
             onNavigateTab={handleNavigateTab}
             onOpenAiAssistant={() => setAssistantOpen(true)}
+          />
+        )}
+
+        {activeTab === 'lainnya' && (
+          <LainnyaView
+            userName={store.root.userName}
+            workspaceName={store.workspace.name}
+            darkMode={store.root.darkMode}
+            simpleMode={store.root.simpleMode}
+            privacyMode={privacyMode}
+            alertCount={store.derived.alerts.length}
+            onToggleDarkMode={store.toggleDarkMode}
+            onSetSimpleMode={store.setSimpleMode}
+            onTogglePrivacyMode={() => setPrivacyMode((prev) => !prev)}
+            onNavigateTab={handleNavigateTab}
+            onOpenPlanSection={(section) => {
+              setPlanInitialTab(section);
+              setActiveTab('rencana');
+            }}
+            onOpenAiAssistant={() => setAssistantOpen(true)}
+            onOpenAiScan={() => openAiScan()}
+            onOpenSplitBill={() => {
+              setSplitBillInitial(null);
+              setSplitBillOpen(true);
+            }}
+            onOpenOneTap={() => setOneTapOpen(true)}
+            onOpenNetBalance={() => setNetBalanceOpen(true)}
+            onOpenCollab={() => setHeaderModal('collab')}
+            onOpenSettings={() => setHeaderModal('settings')}
+            onOpenNotifications={() => setHeaderModal('notifications')}
           />
         )}
       </main>

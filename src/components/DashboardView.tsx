@@ -63,6 +63,7 @@ import { CategoryIcon } from './CategoryIcon';
 import { DailyAllowanceCard } from './DailyAllowanceCard';
 import { BucketsSummaryWidget } from './BucketsSummaryWidget';
 import { DueBillsBanner } from './DueBillsBanner';
+import { HomeHeroCarousel, HomePeriodRange } from './HomeHeroCarousel';
 import { KawaiiCatMascot, PawPrintIcon } from './PawAccent';
 import { TxModalInitial } from './TransactionModal';
 
@@ -85,6 +86,9 @@ interface DashboardViewProps {
   userLevel: number;
   simpleMode: boolean;
   businessMode: boolean;
+  privacyMode: boolean;
+  alertCount: number;
+  hasSeparateBusinessWorkspace?: boolean;
   workspace: WorkspaceData;
   categories: CategoryItem[];
   totalWalletBalance: number;
@@ -101,6 +105,11 @@ interface DashboardViewProps {
   syncError?: string | null;
   onForceSync?: () => void;
   onSetSimpleMode: (simple: boolean) => void;
+  onTogglePrivacyMode: () => void;
+  onSwitchPersonalBusiness: (toBusiness: boolean) => void;
+  onCreateBusinessWorkspace?: () => void;
+  onOpenNotifications: () => void;
+  onOpenSplitBill: () => void;
   onDismissOnboarding: () => void;
   onToggleSeedTomorrow: () => void;
   onAddWallet: (input: Omit<WalletAccount, 'id' | 'updatedAt'>) => WalletAccount;
@@ -138,6 +147,9 @@ export function DashboardView({
   userLevel,
   simpleMode,
   businessMode,
+  privacyMode,
+  alertCount,
+  hasSeparateBusinessWorkspace = false,
   workspace,
   categories,
   totalWalletBalance,
@@ -147,7 +159,12 @@ export function DashboardView({
   syncStatus = 'idle',
   syncError,
   onForceSync,
-  onSetSimpleMode,
+  onSetSimpleMode: _onSetSimpleMode,
+  onTogglePrivacyMode,
+  onSwitchPersonalBusiness,
+  onCreateBusinessWorkspace,
+  onOpenNotifications,
+  onOpenSplitBill,
   onDismissOnboarding,
   onToggleSeedTomorrow,
   onAddWallet,
@@ -163,10 +180,9 @@ export function DashboardView({
   onOpenBillsTab,
 }: DashboardViewProps) {
   const now = new Date();
-  const [periodRange, setPeriodRange] = useState<PeriodRange>('bulan');
+  const [periodRange, setPeriodRange] = useState<HomePeriodRange>('bulan');
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
-  const [avatarError, setAvatarError] = useState(false);
 
   // Quick Add Wallet inline form on Home
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -328,126 +344,61 @@ export function DashboardView({
 
   return (
     <div className="space-y-4 sm:space-y-5 pb-4">
-      {/* Header Profil + Pengalih Mode SIMPLE <-> PRO */}
-      <section className="rounded-3xl glossy-card p-4 sm:p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="w-13 h-13 rounded-2xl overflow-hidden border-2 border-pink-200 dark:border-pink-900/50 bg-gradient-to-br from-[#BAE6FD] to-[#FBCFE8] shrink-0 flex items-center justify-center">
-              {!avatarError ? (
-                <img
-                  src={avatarSrc}
-                  alt={`Foto profil ${userName}`}
-                  referrerPolicy="no-referrer"
-                  onError={() => setAvatarError(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <KawaiiCatMascot variant="coin" alt={userName} className="w-full h-full" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
-                {getTimeGreeting()} · {activeGmail.email}
-              </p>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">
-                  {userName}
-                </h1>
-                {!simpleMode ? (
-                  <span className="text-[11px] font-extrabold text-white bg-gradient-to-r from-sky-500 to-pink-500 px-2.5 py-0.5 rounded-lg shadow-xs inline-flex items-center gap-1">
-                    PRO ✨
-                  </span>
-                ) : (
-                  <span className="text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-2 py-0.5 rounded-lg">
-                    SIMPLE
-                  </span>
-                )}
-                {!simpleMode && (
-                  <span className="text-xs font-semibold text-pink-700 dark:text-pink-300 bg-gradient-to-r from-[#E0F2FE] to-[#FCE7F3] dark:from-sky-950/60 dark:to-pink-950/60 px-2.5 py-0.5 rounded-lg tabular-nums inline-flex items-center gap-1">
-                    <PawPrintIcon className="w-3 h-3 text-pink-500" />
-                    Lvl. {userLevel}
-                  </span>
-                )}
-              </div>
-              {/* Indikator Status Sync Cloud Firestore */}
-              <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-                {syncStatus === 'synced' && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800">
-                    <span>☁️ Tersinkron ke Cloud</span>
-                  </span>
-                )}
-                {syncStatus === 'syncing' && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800">
-                    <RefreshCw className="w-3 h-3 animate-spin" />
-                    <span>Menyinkronkan ke Cloud...</span>
-                  </span>
-                )}
-                {syncStatus === 'error' && (
-                  <button
-                    type="button"
-                    onClick={onForceSync}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100"
-                  >
-                    <AlertTriangle className="w-3 h-3" />
-                    <span>Gagal Sync Cloud · Ketuk Coba Lagi</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+      {/* Hero Mobile-First Baru: Header Sapaan + Dana Tersedia + Carousel Kartu Gingham Kucing + Aksi Cepat + 4 Pintasan */}
+      <HomeHeroCarousel
+        userName={userName}
+        activeGmail={activeGmail}
+        workspaceName={workspace.name}
+        businessMode={businessMode}
+        privacyMode={privacyMode}
+        alertCount={alertCount}
+        wallets={workspace.wallets}
+        transactions={workspace.transactions}
+        totalWalletBalance={totalWalletBalance}
+        currentMonthKey={currentMonthKey}
+        periodRange={periodRange}
+        onChangePeriodRange={setPeriodRange}
+        onSwitchPersonalBusiness={onSwitchPersonalBusiness}
+        onTogglePrivacyMode={onTogglePrivacyMode}
+        onOpenNotifications={onOpenNotifications}
+        onOpenAddWallet={() => {
+          setQuickAddOpen(true);
+          window.setTimeout(() => {
+            document.getElementById('home-quick-wallet-form')?.scrollIntoView({
+              behavior: 'smooth',
+              block: 'center',
+            });
+          }, 80);
+        }}
+        onSelectWalletDetail={onSelectWalletDetail}
+        onOpenNetBalance={onOpenNetBalance}
+        onOpenNewTx={onOpenNewTx}
+        onOpenBillsTab={onOpenBillsTab || (() => onNavigateTab('rencana'))}
+        onOpenAiScan={() => onOpenAiScan(null)}
+        onOpenSplitBill={onOpenSplitBill}
+        onNavigateTab={onNavigateTab}
+      />
 
-          {/* Toggle Segmented Switch: SIMPLE <-> PRO */}
-          <div
-            role="group"
-            aria-label="Pengalih Mode Simple dan Pro"
-            className="self-start sm:self-auto sm:ml-auto inline-flex items-center p-1 rounded-2xl bg-sky-50/90 dark:bg-slate-800 border border-sky-200/80 dark:border-slate-700 shadow-xs shrink-0"
-          >
+      {/* Indikator Error Sync Cloud (hanya tampil jika gagal) */}
+      {syncStatus === 'error' && (
+        <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[11px] text-rose-700 dark:text-rose-300">
+          <span className="inline-flex items-start sm:items-center gap-1.5 min-w-0 flex-1">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 sm:mt-0" />
+            <span className="break-words">{syncError || 'Gagal sinkron ke Cloud Firestore'}</span>
+          </span>
+          {onForceSync && (
             <button
               type="button"
-              onClick={() => onSetSimpleMode(true)}
-              aria-pressed={simpleMode}
-              className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-bold transition-all ${
-                simpleMode
-                  ? 'bg-white dark:bg-slate-900 text-sky-700 dark:text-sky-300 shadow-xs ring-1 ring-sky-200/80 dark:ring-sky-800'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
+              onClick={onForceSync}
+              className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-rose-600 text-white font-bold shrink-0 whitespace-nowrap cursor-pointer"
             >
-              SIMPLE
+              Sync Ulang
             </button>
-            <button
-              type="button"
-              onClick={() => onSetSimpleMode(false)}
-              aria-pressed={!simpleMode}
-              className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-bold transition-all ${
-                !simpleMode
-                  ? 'bg-gradient-to-r from-sky-500 to-pink-500 text-white shadow-sm shadow-pink-500/20'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-pink-600 dark:hover:text-pink-300'
-              }`}
-            >
-              PRO ✨
-            </button>
-          </div>
+          )}
         </div>
-        {syncStatus === 'error' && syncError && (
-          <div className="mt-3 p-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[11px] text-rose-700 dark:text-rose-300">
-            <span className="inline-flex items-start sm:items-center gap-1.5 min-w-0 flex-1">
-              <Cloud className="w-3.5 h-3.5 shrink-0 mt-0.5 sm:mt-0" />
-              <span className="break-words">{syncError}</span>
-            </span>
-            {onForceSync && (
-              <button
-                type="button"
-                onClick={onForceSync}
-                className="self-start sm:self-auto px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold shrink-0 whitespace-nowrap"
-              >
-                Sync Ulang
-              </button>
-            )}
-          </div>
-        )}
-      </section>
+      )}
 
-      {/* Pengingat Tagihan Otomatis H-3 (Tampil di Mode SIMPLE & Mode PRO jika ada tagihan ≤ 3 hari) */}
+      {/* Pengingat Tagihan Otomatis H-3 (Tampil jika ada tagihan ≤ 3 hari) */}
       {onPayBill && (
         <DueBillsBanner
           subscriptions={workspace.subscriptions}
@@ -457,8 +408,8 @@ export function DashboardView({
         />
       )}
 
-      {/* Banner Mode Bisnis & Mini POS (Khusus Mode PRO saat businessMode aktif) */}
-      {!simpleMode && businessMode && (
+      {/* Banner Mode Bisnis & Mini POS (saat toggle pill Bisnis aktif) */}
+      {businessMode && (
         <section className="rounded-3xl bg-gradient-to-r from-pink-100/90 via-white/95 to-sky-100/90 dark:from-pink-950/50 dark:via-slate-900 dark:to-sky-950/50 border border-pink-200/80 dark:border-pink-900/50 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-pink-500 to-sky-500 text-white flex items-center justify-center shrink-0 shadow-xs">
@@ -466,75 +417,38 @@ export function DashboardView({
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-extrabold text-pink-700 dark:text-pink-300">
-                Mode Bisnis & Mini POS Aktif
+                Buku Bisnis & Mini POS Aktif
               </p>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
-                Catat pemasukan kasir, rincian item barang, dan stok nota usaha secara real-time.
+                {hasSeparateBusinessWorkspace
+                  ? `Menampilkan ruang usaha "${workspace.name}" terpisah dari keuangan pribadi.`
+                  : 'Catat pemasukan kasir & nota usaha, atau buat ruang bisnis terpisah kapan saja.'}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
+            {!hasSeparateBusinessWorkspace && onCreateBusinessWorkspace && (
+              <button
+                type="button"
+                onClick={onCreateBusinessWorkspace}
+                className="min-h-[38px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-pink-200 dark:border-slate-700 text-pink-600 dark:text-pink-300 text-xs font-bold whitespace-nowrap cursor-pointer"
+              >
+                + Ruang Bisnis Terpisah
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onOpenAiScan(null)}
-              className="w-full sm:w-auto min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-pink-500 to-sky-500 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap"
+              className="flex-1 sm:flex-initial min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-pink-500 to-sky-500 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap cursor-pointer"
             >
               <Camera className="w-3.5 h-3.5 shrink-0" />
-              <span>Kasir / Nota POS</span>
+              <span>Scan Nota POS</span>
             </button>
           </div>
         </section>
       )}
 
-      {/* ================================================================ */}
-      {/* TAMPILAN MODE SIMPLE (Ringkas, Bersih, Bebas Keramaian)         */}
-      {/* ================================================================ */}
-      {simpleMode ? (
-        <>
-          {/* 3 Kartu Ringkasan Simple: Total Saldo + Pemasukan & Pengeluaran Bulan Ini */}
-          <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="relative overflow-hidden rounded-3xl glossy-card p-4">
-              <PawPrintIcon className="w-12 h-12 text-sky-200/70 dark:text-sky-900/40 absolute -right-1.5 -bottom-1.5 pointer-events-none" />
-              <p className="text-xs font-semibold text-sky-700 dark:text-sky-300 inline-flex items-center gap-1">
-                <PawPrintIcon className="w-3 h-3 text-pink-500" />
-                <span>Total Saldo</span>
-              </p>
-              <p className="mt-1.5 text-xl sm:text-2xl font-extrabold font-num text-slate-900 dark:text-white truncate">
-                {formatRupiah(totalWalletBalance)}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                {workspace.wallets.length} dompet aktif
-              </p>
-            </div>
-
-            <div className="rounded-3xl glossy-card p-4">
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
-                <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Pemasukan Bulan Ini</span>
-              </p>
-              <p className="mt-1.5 text-xl sm:text-2xl font-extrabold font-num text-emerald-600 dark:text-emerald-400 truncate">
-                {formatRupiah(currentMonthSummary.income)}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                {getMonthYearLabel(now.getFullYear(), now.getMonth())}
-              </p>
-            </div>
-
-            <div className="rounded-3xl glossy-card p-4">
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
-                <ArrowUpRight className="w-3.5 h-3.5 text-pink-600" />
-                <span>Pengeluaran Bulan Ini</span>
-              </p>
-              <p className="mt-1.5 text-xl sm:text-2xl font-extrabold font-num text-pink-600 dark:text-pink-400 truncate">
-                {formatRupiah(currentMonthSummary.expense)}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                {getMonthYearLabel(now.getFullYear(), now.getMonth())}
-              </p>
-            </div>
-          </section>
-        </>
-      ) : (
+      {simpleMode ? null : (
         /* ================================================================ */
         /* TAMPILAN MODE PRO (Lengkap & Analitik Mendalam)                  */
         /* ================================================================ */
@@ -1064,6 +978,7 @@ export function DashboardView({
 
         {quickAddOpen && (
           <form
+            id="home-quick-wallet-form"
             onSubmit={handleSaveQuickWallet}
             className="p-3.5 rounded-2xl bg-gradient-to-r from-[#F0F9FF] to-[#FDF2F8] dark:from-slate-800/80 dark:to-slate-800/80 border border-sky-200 dark:border-pink-900/40 space-y-3"
           >

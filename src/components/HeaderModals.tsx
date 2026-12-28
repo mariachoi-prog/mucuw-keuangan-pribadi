@@ -196,9 +196,10 @@ export function HeaderModals({
 
   if (activeModal === 'menu') {
     const allNavItems: { id: MainTab; label: string; desc: string; icon: typeof LayoutGrid; proOnly?: boolean }[] = [
-      { id: 'beranda', label: 'Beranda', desc: 'Ringkasan & saldo semua dompet', icon: LayoutGrid },
+      { id: 'beranda', label: 'Beranda', desc: 'Ringkasan & kartu dompet pastel', icon: LayoutGrid },
       { id: 'transaksi', label: 'Transaksi', desc: root.simpleMode ? 'Riwayat harian & filter dompet' : 'Riwayat & heatmap harian', icon: ReceiptText },
-      { id: 'rencana', label: 'Rencana', desc: 'Anggaran & target tabungan', icon: Target, proOnly: true },
+      { id: 'rencana', label: 'Target', desc: 'Kantong, anggaran & tagihan', icon: Target },
+      { id: 'lainnya', label: 'Lainnya', desc: 'Semua fitur & alat bantu', icon: LayoutGrid },
       { id: 'komunitas', label: 'Komunitas', desc: 'Tantangan & diskusi', icon: MessageCircle, proOnly: true },
       { id: 'profil', label: 'Profil & Kekayaan', desc: 'Rekening, aset, & utang', icon: User, proOnly: true },
       { id: 'kesehatan', label: root.simpleMode ? 'Report Singkat' : 'Kesehatan Finansial', desc: root.simpleMode ? 'Arus kas & AI summary singkat' : 'Skor & rasio keuangan', icon: HeartPulse },
